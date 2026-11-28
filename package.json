@@ -37,6 +37,9 @@
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "node --test test/schemas.test.js",
+    "release": "node scripts/release.mjs release",
+    "release:tag": "node scripts/release.mjs tag",
+    "release:check": "node scripts/release.mjs check",
     "prepack": "npm run build"
   },
   "engines": {
