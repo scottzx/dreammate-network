@@ -1,0 +1,135 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dreammate.work/schemas/message.schema.json",
+  "title": "DreamMate Session Message Envelope",
+  "description": "跨会话投递与外部事件的结构化信封（纯数据）。投递方式只出现在 delivery_mode，传输细节（HTTP/MCP、队列长度、合并算法、重试策略）不在这里；正文的渲染格式由发送方决定，协议只约定结构。信封里的 from_session_id 让接收方知道是谁在跟它说话。",
+  "type": "object",
+  "required": ["from_session_id"],
+  "properties": {
+    "from_session_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "发件方的会话 id。",
+      "examples": ["session-c8fde7a1-64c0-4943-ad40-b08bfbacefe9"]
+    },
+    "delivery_mode": {
+      "anyOf": [
+        { "$ref": "#/$defs/sessionDeliveryMode" },
+        { "type": "null" }
+      ],
+      "description": "投递方式。省略或为 null 时由接收方按默认处理。"
+    },
+    "summary": {
+      "type": ["string", "null"],
+      "description": "一句话摘要。给接收方（或接收方的界面）看，不是正文。",
+      "examples": ["dreammate-network L0 守门裁决回复：Stage 0 契约范围 / v0.6.0"]
+    },
+    "correlation": {
+      "anyOf": [
+        { "$ref": "#/$defs/correlation" },
+        { "type": "null" }
+      ],
+      "description": "这条消息挂着的上下文。没有对应上下文时为 null 或整个省略。"
+    }
+  },
+  "$defs": {
+    "sessionDeliveryMode": {
+      "type": "string",
+      "enum": ["queue", "steer"],
+      "description": "投递方式。queue=排进对方当前的待发队列，等它忙完再消费；steer=插队，立刻打断。steer 不会被合并。名字里带 Session 是为了避开别的仓已有的 `DeliveryMode`（那指的是产物怎么落地）——同名不同义比缺名字更危险。",
+      "examples": ["queue", "steer"]
+    },
+    "correlation": {
+      "type": "object",
+      "title": "Message Correlation",
+      "description": "这条消息挂在哪个上下文上。一个会话同时承载群聊、私聊与审批时，靠它防止上下文串台。字段全是可选的：没有对应上下文就整个省略。",
+      "properties": {
+        "ticket_id": {
+          "type": ["string", "null"],
+          "description": "关联的任务单 id。"
+        },
+        "team_id": {
+          "type": ["string", "null"],
+          "description": "关联的团队 id。"
+        },
+        "job_id": {
+          "type": ["string", "null"],
+          "description": "关联的作业 id。"
+        },
+        "a2a_task_id": {
+          "type": ["string", "null"],
+          "description": "关联的远端 A2A task id。**不透明外部 id**，与 TaskExecutionLink.task_id 无关。"
+        },
+        "pending_approval_id": {
+          "type": ["string", "null"],
+          "description": "关联的待审批请求 id。"
+        }
+      }
+    },
+    "notificationEvent": {
+      "type": "object",
+      "title": "Notification Event",
+      "description": "一次外部事件的公共信封。source + event_id 是幂等键：同一对值重复投递只算一次。它只描述「发生了什么」，不描述「投给谁、怎么投」——路由是服务端的行为。",
+      "required": ["source", "event_id", "summary"],
+      "properties": {
+        "source": {
+          "type": "string",
+          "minLength": 1,
+          "description": "事件来源标识。",
+          "examples": ["rsi-evolver", "dreammate-network"]
+        },
+        "event_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "来源侧的事件唯一 id，与 source 一起构成幂等键。",
+          "examples": ["brief-2026-11-28-01"]
+        },
+        "event_type": {
+          "type": ["string", "null"],
+          "description": "事件类型标识，可省略。"
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "description": "一句话说明这次事件。"
+        },
+        "occurred_at": {
+          "type": ["string", "null"],
+          "format": "date-time",
+          "description": "事件发生的时间，可省略。"
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "from_session_id": "session-c8fde7a1-64c0-4943-ad40-b08bfbacefe9",
+      "delivery_mode": "queue",
+      "summary": "dreammate-network L0 守门裁决回复：Stage 0 契约范围 / v0.6.0",
+      "correlation": {
+        "ticket_id": "ticket-2041",
+        "job_id": "job-0ba07988",
+        "a2a_task_id": "a2a-task-8f21c0",
+        "pending_approval_id": null
+      }
+    },
+    {
+      "from_session_id": "session-267d01f9-3b1b-4652-a4bd-2f38dbdf9471",
+      "delivery_mode": "steer",
+      "summary": "四项拍板点已表态，等 dsh-superagent 同步",
+      "correlation": {
+        "ticket_id": null,
+        "team_id": null,
+        "job_id": null,
+        "a2a_task_id": null,
+        "pending_approval_id": "approval-31"
+      }
+    },
+    {
+      "from_session_id": "session-eafe2ed4-e78b-4ae3-a9e1-d649ff00ad43",
+      "delivery_mode": null,
+      "summary": null,
+      "correlation": null
+    }
+  ]
+}

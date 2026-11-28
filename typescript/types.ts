@@ -13,7 +13,7 @@
  * 协议版本，与本包的 package.json 版本保持一致——两个版本号会让人永远猜不准
  * 该看哪个。服务在 `manifest.metadata.protocol_version` 里报告它遵循的版本。
  */
-export const PROTOCOL_VERSION = "0.5.0";
+export const PROTOCOL_VERSION = "0.6.0";
 
 /* ------------------------------------------------------------------ *
  * URI
@@ -280,13 +280,17 @@ export type ExecutionType =
  * `waiting_for_user` 是接入手机后必须新增的一类状态：请求用户在现实世界
  * 做某个动作（确认日程、选联系人、授权 iOS 权限）。有了它，总管才能直接
  * 回答「3 个任务正在执行，1 个等待你确认」。
+ *
+ * `canceled` 是被取消的终态，与 `failed` 并列：**取消不是失败**。
+ * 拼写统一单 l（`canceled`），别与历史落盘的 `cancelled` 混用。
  */
 export type ExecutionStatus =
   | "queued"
   | "running"
   | "waiting_for_user"
   | "completed"
-  | "failed";
+  | "failed"
+  | "canceled";
 
 /**
  * 现实中实际发生的一次工作行为。
@@ -409,3 +413,190 @@ export type PlanningClass =
   | "retrospective"
   /** 完全体外：没有任何 task edge */
   | "out_of_plan";
+
+/* ------------------------------------------------------------------ *
+ * 治理（Governance）
+ *
+ * 跨仓共用的分类词：谁在行动、以什么模式、产物版本与验收结论。
+ * 只定义词，不定义流程——谁能裁决、要不要留证、状态怎么推进，
+ * 都是各自仓的事。
+ * ------------------------------------------------------------------ */
+
+/**
+ * 行动者类别。person=真实的人，coach=负责给建议与把关的智能体，
+ * executor=实际干活的智能体，qa=独立复核方，host=宿主运行时，
+ * application=无智能体参与的应用。
+ */
+export type ActorKind = "person" | "coach" | "executor" | "qa" | "host" | "application";
+
+/**
+ * 谁在行动。
+ *
+ * 与 {@link Execution} 正交：一次 Execution 可以由人发起、由 agent 执行，
+ * 也可能两者都有。`id` / `agent` / `session_id` 都可空——不是每个行动者
+ * 都有账号、会话或模型。
+ */
+export interface ActorRef {
+  kind: ActorKind;
+  id?: string | null;
+  agent?: string | null;
+  session_id?: string | SessionURI | null;
+}
+
+/**
+ * 这次工作处于什么模式。trial=试跑，产出可以丢弃、可以重来；
+ * formal=正式，产出要留痕、要被验收。
+ *
+ * 与谁来干、用什么传输无关——所以它叫 lifecycle_mode，不叫 a2a_mode。
+ */
+export type LifecycleMode = "trial" | "formal";
+
+/**
+ * 产物被验收的结论。`changes_requested` 是「已看过、但要求返工」，
+ * 它和 `rejected` 不是一回事：前者还能继续改，后者是终态否定。
+ */
+export type ReviewStatus = "pending" | "accepted" | "changes_requested";
+
+/**
+ * 产物的一次具体版本。revision 与 digest 一起构成乐观锁：
+ * 拿着旧的 revision 去提交会被拒绝，避免覆盖掉别人刚交的新版本。
+ */
+export interface RevisionRef {
+  revision: string;
+  digest: string;
+}
+
+/**
+ * 对某个角色的引用。只给 id，不给角色的内容——角色的指令、检查项、
+ * 评测集是各自仓的资产，不进协议。
+ */
+export interface RoleRef {
+  id: string;
+  name?: string | null;
+  session_id?: string | SessionURI | null;
+}
+
+/**
+ * 双钥匙高危提案的分类。这三类会改动评测、放宽权限、或把试跑升为正式，
+ * 因此需要人逐条裁决。「谁批、怎么留证」是各自仓的规则，协议只认这三个分类词。
+ */
+export type GovernanceProposalKind =
+  | "eval_change"
+  | "permission_escalation"
+  | "promote_formal";
+
+/** 过程审批请求的种类：permission=要放行一次权限使用，question=要人回答问题，plan=要人认可计划。 */
+export type ProcessRequestKind = "permission" | "question" | "plan";
+
+/**
+ * 过程审批请求的结论。approved=放行，rejected=拒绝，canceled=请求方自己撤销，
+ * accepted=人认可了内容，abandoned=挂起后无人处理。拼写统一单 l 的 canceled。
+ */
+export type ProcessRequestOutcome =
+  | "approved"
+  | "rejected"
+  | "canceled"
+  | "accepted"
+  | "abandoned";
+
+/* ------------------------------------------------------------------ *
+ * 委派（Delegation）
+ *
+ * 一次委派的规格与只读镜像。**它不是 Execution**：现实中发生的那一次
+ * 工作行为仍然是 Execution，这里只镜像对方回执里与跨仓相关的那几个事实。
+ * ------------------------------------------------------------------ */
+
+/**
+ * 一次委派的规格：交给谁、以什么模式、要检查什么、产出什么。
+ *
+ * 描述「怎么委派」，**不要**把它塞进 Execution 的字段里——那正是
+ * `task_id` 事件的同款重演。
+ */
+export interface DelegationSpec {
+  mode: LifecycleMode;
+  target_id?: string | null;
+  role_id?: string | null;
+  checks?: string[] | null;
+  outputs?: string[] | null;
+}
+
+/**
+ * 一次委派的只读投影，挂在调用方关联侧。
+ *
+ * 两条硬规则：
+ *
+ * 1. **这不是 Execution**，别写进执行账本。
+ * 2. `a2a_task_id` 是远端的外部 id，与 {@link TaskExecutionLink.task_id}
+ *    是两回事，不得混用、不得放进同一个对象。
+ *
+ * `status` 直接复用 {@link ExecutionStatus} 的取值，不新造第二套状态词汇：
+ * 远端还在 queued / running / failed / canceled 而尚未进入审校阶段时，
+ * 由它表达；审校结论另看 `review_status`。
+ */
+export interface DelegationMirror {
+  job_id: string;
+  attempt_id?: string | null;
+  a2a_task_id?: string | null;
+  session_id?: string | SessionURI | null;
+  target_id?: string | null;
+  role_id?: string | null;
+  lifecycle_mode?: LifecycleMode | null;
+  status?: ExecutionStatus | null;
+  result_revision?: string | null;
+  result_digest?: string | null;
+  review_status?: ReviewStatus | null;
+  pending_approval_id?: string | null;
+  pending_proposal_count?: number | null;
+  updated_at: string;
+}
+
+/* ------------------------------------------------------------------ *
+ * 消息（Message）
+ *
+ * 跨会话投递与外部事件的结构化信封。传输细节与正文渲染格式不在这里。
+ * ------------------------------------------------------------------ */
+
+/**
+ * 投递方式。queue=排进对方当前的待发队列，等它忙完再消费；
+ * steer=插队，立刻打断。steer 不会被合并。
+ *
+ * 名字里带 Session 是刻意的：别的仓已经有一个 `DeliveryMode` 指的是
+ * 「产物怎么落地」（artifacts / workspace_git / workspace_files / none），
+ * 同名不同义比缺名字更危险。详见 docs/protocol.md §15。
+ */
+export type SessionDeliveryMode = "queue" | "steer";
+
+/**
+ * 这条消息挂在哪个上下文上。一个会话同时承载群聊、私聊与审批时，
+ * 靠它防止上下文串台。字段全是可选的：没有对应上下文就整个省略。
+ */
+export interface MessageCorrelation {
+  ticket_id?: string | null;
+  team_id?: string | null;
+  job_id?: string | null;
+  /** 远端 A2A task id。**不透明外部 id**，与 {@link TaskExecutionLink.task_id} 无关。 */
+  a2a_task_id?: string | null;
+  pending_approval_id?: string | null;
+}
+
+/**
+ * 跨会话投递的结构化信封。`from_session_id` 让接收方知道是谁在跟它说话。
+ */
+export interface SessionMessageEnvelope {
+  from_session_id: string;
+  delivery_mode?: SessionDeliveryMode | null;
+  summary?: string | null;
+  correlation?: MessageCorrelation | null;
+}
+
+/**
+ * 一次外部事件的公共信封。`source` + `event_id` 是幂等键：同一对值重复投递
+ * 只算一次。它只描述「发生了什么」，不描述「投给谁、怎么投」——路由是服务端的行为。
+ */
+export interface NotificationEvent {
+  source: string;
+  event_id: string;
+  event_type?: string | null;
+  summary: string;
+  occurred_at?: string | null;
+}

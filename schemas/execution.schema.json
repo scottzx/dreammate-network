@@ -23,8 +23,8 @@
     "finished_at": { "type": ["string", "null"], "format": "date-time" },
     "status": {
       "type": "string",
-      "enum": ["queued", "running", "waiting_for_user", "completed", "failed"],
-      "description": "waiting_for_user 是手机接入后必须新增的一类状态：请求用户在现实世界做某个动作（确认日程、选联系人、授权 iOS 权限）。有了它，总管才能直接回答『3 个任务正在执行，1 个等待你确认』。"
+      "enum": ["queued", "running", "waiting_for_user", "completed", "failed", "canceled"],
+      "description": "waiting_for_user 是手机接入后必须新增的一类状态：请求用户在现实世界做某个动作（确认日程、选联系人、授权 iOS 权限）。有了它，总管才能直接回答『3 个任务正在执行，1 个等待你确认』。canceled 是被取消的终态（拼写单 l），与 failed 并列——取消不是失败。"
     },
     "requires_user_action": {
       "type": ["string", "null"],

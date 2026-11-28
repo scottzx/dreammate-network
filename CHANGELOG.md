@@ -1,0 +1,74 @@
+# Changelog
+
+本包是 L0 协议包：**只放跨仓共用的词汇，不放任何一方的行为。**
+改动前先读 [README.md](README.md) 里那条判断标准——是词汇进来，是行为出去。
+
+版本号两处必须同步：`package.json.version` 与 `typescript/types.ts` 的
+`PROTOCOL_VERSION`（`test/schemas.test.js` 会钉住这一点）。
+
+## 0.6.0 — Stage 0 协作词汇
+
+三方（`dsh-superagent` / `1acp` / `dreammate-network`）收敛后的第一版协作词汇。
+**纯增量**：现有 schema 的既有字段一律未改，`Execution` / `SessionRef` /
+`Service` / `NodeManifest` 的结构与语义不变。
+
+### 新增 schema
+
+| 文件 | 根对象 | 内容 |
+|---|---|---|
+| `schemas/governance.schema.json` | `ActorRef` | `ActorKind` / `LifecycleMode` / `ReviewStatus` / `RevisionRef` / `RoleRef` / `GovernanceProposalKind` / `ProcessRequestKind` / `ProcessRequestOutcome` |
+| `schemas/delegation.schema.json` | `DelegationMirror` | `DelegationSpec`（`$defs`） |
+| `schemas/message.schema.json` | `SessionMessageEnvelope` | `SessionDeliveryMode` / `MessageCorrelation` / `NotificationEvent`（`$defs`） |
+
+### 既有 schema 的唯一改动
+
+- `execution.schema.json`：`status` 枚举新增成员 **`canceled`**（被取消的终态，与
+  `failed` 并列——取消不是失败；拼写统一单 l）。
+
+### 枚举变更清单（消费方必须逐条核对）
+
+| 枚举 | 变更 |
+|---|---|
+| `ExecutionStatus` | **新增成员** `canceled` |
+
+消费方义务：**对未知枚举成员必须有 default 分支**（见 [docs/protocol.md](docs/protocol.md) §14）。
+
+### 留在各自仓、不进 L0 的东西（防止下一个人把它们捡回来）
+
+- 远端内部状态机（`submitted` / `working` / `input_required` / `rejected` / `unknown` 等 10 态）
+- ticket 提案族（`ProposalKind` 的 `check|role|qa|locked`、`ProposalState`）
+- Coach 动作名（`inspect` / `approve` / `reopen` / `stop_or_escalate`）——用
+  `Service.methods` + `MethodDescriptor` 声明发现
+- 通知的路由参数（`mode: auto|direct|group` / `at` / `team_id` / `fallback`）
+- 投递队列的合并算法、绑定表刷新策略、各 RPC 方法名、正文的渲染格式
+
+### 新增的四条硬规则（已写进 `test/schemas.test.js`）
+
+- **委派词汇不进 `Execution`**：`delegation` / `lifecycle_mode` / `job_id` 等一律不许
+  出现在 `Execution` 上——那是 `task_id` 事件的同款重演。
+- **远端 `a2a_task_id` 与本地 `task_id` 彻底隔离**：两者不得出现在同一个对象里。
+- **L0 不导出 `DeliveryMode`**：1acp 已有同名的 `DeliveryMode`（`artifacts` /
+  `workspace_git` / `workspace_files` / `none`，指产物怎么落地），与 L0 的投递语义
+  同名不同义。L0 这边叫 `SessionDeliveryMode`（`queue` / `steer`）。
+- **schema 与 types.ts 的 null 容忍度逐字段对齐**：可选且可为 null 的字段，
+  schema 里必须收 null——内联类型写 `["X","null"]`，用 `$ref` 时写
+  `anyOf: [{$ref}, {type:"null"}]`。裸 `$ref` 会悄悄丢掉 null。
+
+### 已知撞名与消费方映射
+
+见 [docs/protocol.md §15](docs/protocol.md) —— 1acp 与 dsh-superagent 的逐条对照表。
+已查实的：`AssetLifecycle` ≡ L0 `LifecycleMode`；`GovernanceProposalKind` 完全一致；
+`LifecycleActor` ⊂ L0 `ActorKind`；1acp 的 `DeliveryMode` 与 dsh-superagent 的
+`ActorRef` 均**同名不同义**，前者保留原名、后者用别名导入。
+
+### 消费方升级提示
+
+npm 的 `^0.5.0` **不包含** 0.6.0（0.x 的 caret 是 minor 锁）。要用新词汇必须显式
+升到 `"@1agents/dreammate-network": "^0.6.0"`。同一 workspace 内不要同时存在两个
+L0 版本，否则同名 enum 会出现两份。
+
+## 0.5.0
+
+- Service 补齐 `methods` / `skills`，`capabilities` 标记 `@deprecated`
+- Service 补齐 `execution` / `command` / `lifecycle`
+- README 重写为 Capability Network 定位
