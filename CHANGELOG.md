@@ -47,6 +47,10 @@
   结构化参数时由调用方适配器透传进 `prompt` 或映射进自检清单 / 结果契约。
   顺带记下同名不同义的坑：1acp `resultContract` 里的 `deliveryMode` 是产物怎么落地，
   不是 L0 的 `SessionDeliveryMode`。
+- **新增 §16「消费方怎么自检」**：一段可直接抄进消费方测试的片段，钉住 L0 对外承诺的
+  几件事（装到的是发布版而非 file: link、版本与 `PROTOCOL_VERSION` 一致、
+  `a2a_task_id` 在而 `task_id` 不在、六态 `ExecutionStatus`、三类治理提案）。
+  片段里的每条断言都对着真实 schema 机器验过一遍。
 
 ### 发布流程 tag 驱动化
 

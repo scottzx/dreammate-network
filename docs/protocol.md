@@ -584,3 +584,51 @@ v0.6.0 是多个仓同时升级的版本，撞名在所难免。这一节把**�
 
 > 这一节是**迁移期的对照表**，不是长期契约。各仓都迁完之后就把它删掉。
 > 新增消费方时，请把自己的撞名补进来——这一节的价值随参与者增加而增加。
+
+## 16. 消费方怎么自检
+
+消费方不需要只靠「我们记得要对齐」。下面这段可以直接抄进自己的测试，
+它只依赖已安装的包，钉住 L0 对外承诺的几件事：
+
+```ts
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { PROTOCOL_VERSION } from '@1agents/dreammate-network';
+
+const require = createRequire(import.meta.url);
+const pkgPath = require.resolve('@1agents/dreammate-network/package.json');
+const installed = JSON.parse(await readFile(pkgPath, 'utf8')) as { version: string };
+
+// 1. 装到的必须就是发布出去的版本（不能是 file:/link 的本地副本）
+assert.equal(installed.version, PROTOCOL_VERSION, 'must resolve the published L0, never a file: link');
+assert.equal(installed.version, '0.6.0');
+
+// 2. 委派镜像：远端 id 叫 a2a_task_id，镜像里没有 task_id
+const delegation = JSON.parse(await readFile(
+  require.resolve('@1agents/dreammate-network/schemas/delegation.schema.json'), 'utf8'));
+assert.ok('a2a_task_id' in delegation.properties);
+assert.ok(!('task_id' in delegation.properties));
+assert.deepEqual(delegation.required, ['job_id', 'updated_at']);
+
+// 3. 状态词汇：L0 的六态，不是任何一方的内部状态机
+//    （注意 status 在委派镜像里是跨文件 $ref，枚举本体在 execution.schema.json）
+const execution = JSON.parse(await readFile(
+  require.resolve('@1agents/dreammate-network/schemas/execution.schema.json'), 'utf8'));
+assert.deepEqual(execution.properties.status.enum,
+  ['queued', 'running', 'waiting_for_user', 'completed', 'failed', 'canceled']);
+
+// 4. 治理提案的三个分类词
+const governance = JSON.parse(await readFile(
+  require.resolve('@1agents/dreammate-network/schemas/governance.schema.json'), 'utf8'));
+assert.deepEqual(governance.$defs.governanceProposalKind.enum,
+  ['eval_change', 'permission_escalation', 'promote_formal']);
+```
+
+三条纪律配套：
+
+- **版本要对得上**：npm 的 `^0.5.0` **不含** 0.6.0（0.x 的 caret 是 minor 锁），
+  用新词汇必须显式升到 `^0.6.0`。
+- **未知枚举成员要有 default 分支**：0.x 允许枚举新增成员，消费方不许把未知成员当错误。
+- **别把 L0 的字段喂给宽松 schema 就当过了**：L0 的 schema 不设
+  `additionalProperties: false`，多塞字段 ajv 会放行，**真正的把关是 TypeScript 类型**。
