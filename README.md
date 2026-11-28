@@ -216,6 +216,34 @@ L4 ─→ L3 ─→ L2 / L1 ─→ L0
 - ❌ 不存 `planned = true/false`（由四个时间事实推导）
 - ❌ 不存任务状态字段、不推 `PlanningClass`
 
+## 发布流程
+
+**tag 就是发布事件。** `.github/workflows/publish.yml` 在「推 `v*` tag」时自动
+`npm publish`（带 provenance 签名），并强制校验 tag 上的版本号 == `package.json`
+的版本号——对不上直接失败。
+
+于是发版就只有一个动作，**tag 与 npm 由它同时产生，天然不会漂**：
+
+```
+bump 版本号(PR 评审) → 合进 main → npm run release
+                                             ├─ 打并推 v0.7.0 tag
+                                             └─ CI 自动 npm publish 0.7.0
+```
+
+```bash
+npm run release        # 预检 → 打 tag → 推送 → 等 CI 发布 → 验证 npm 上真的可见
+npm run release:tag    # 只补 tag（幂等：已有就跳过）
+npm run release:check  # 体检：npm 已发布版本 与 git tag 是否一一对齐
+```
+
+`npm run release` 的预检会挡住这些情况：版本号两处不一致（`package.json` 与
+`PROTOCOL_VERSION`）、工作区有未提交的改动、不在 `main` 或没跟 `origin` 同步、
+typecheck / test 不过、该版本已经发过、tag 已存在。
+
+> 发布走 CI，仓库里需要配好 `NPM_TOKEN` secret。流水线另有**幂等保护**：
+> 版本已在 registry 上时跳过发布而不是报错——回填历史 tag、重跑失败的 run、
+> 误推重复 tag，都不会把流水线跑红。
+
 ## 版本
 
 `PROTOCOL_VERSION = "0.6.0"`，与 `package.json` 同步。v0.x 期间 schema 仍可能破坏性变更，以设计册 06-实施路线图的 M1–M5 验收结果为准收敛。

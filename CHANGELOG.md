@@ -6,6 +6,21 @@
 版本号两处必须同步：`package.json.version` 与 `typescript/types.ts` 的
 `PROTOCOL_VERSION`（`test/schemas.test.js` 会钉住这一点）。
 
+## 未发布（Unreleased）
+
+### 发布流程 tag 驱动化
+
+`publish.yml` 早就是「推 `v*` tag 自动 `npm publish`」，这次把它正式用起来：
+
+- 新增 `scripts/release.mjs`：`release`（预检 → 打 tag → 推送 → 等 CI → 验证 npm）、
+  `tag`（幂等补 tag）、`check`（体检 npm 版本与 tag 是否一一对齐）
+- `publish.yml` 新增幂等保护：版本已在 registry 上时**跳过发布而不是报错**——
+  回填历史 tag、重跑失败的 run、误推重复 tag 都不会把流水线跑红
+- 发布走 CI，带 **provenance** 签名；本地不再需要 npm token 参与发版
+
+> 0.3.2 / 0.4.0 / 0.5.0 是早期在本地手动发的 npm（因此当时没有 tag）。
+> 0.6.0 起恢复 tag 驱动。
+
 ## 0.6.0 — Stage 0 协作词汇
 
 三方（`dsh-superagent` / `1acp` / `dreammate-network`）收敛后的第一版协作词汇。
