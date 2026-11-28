@@ -83,11 +83,14 @@
     "delegationSpec": {
       "type": "object",
       "title": "Delegation Specification",
-      "description": "一次委派的规格：交给谁、以什么模式、要检查什么、产出什么。它描述「怎么委派」，不是 Execution 的一部分——不要把它塞进 Execution 的字段里。",
-      "required": ["mode"],
+      "description": "一次委派的规格：交给谁、产出算不算数、要检查什么、产出什么。它描述「怎么委派」，不是 Execution 的一部分——不要把它塞进 Execution 的字段里。所有字段都是可选的：规格描述的是「请求方怎么说这次委派」，不强制每一方都有每个概念。",
       "properties": {
         "mode": {
-          "$ref": "https://dreammate.work/schemas/governance.schema.json#/$defs/lifecycleMode"
+          "anyOf": [
+            { "$ref": "https://dreammate.work/schemas/governance.schema.json#/$defs/lifecycleMode" },
+            { "type": "null" }
+          ],
+          "description": "这次委派产出资产处在哪个生命周期档位：trial=试跑（产出可丢弃可重来），formal=正式（产出要留痕要审校）。可选——不声明或为 null 表示「调用方没有档位概念」，**不是 trial**。要强制必填的一方在自己的类型边界上强制（如 dsh-superagent 的委派授权边界）。"
         },
         "target_id": {
           "type": ["string", "null"],
@@ -100,14 +103,30 @@
         "checks": {
           "type": ["array", "null"],
           "items": { "type": "string" },
-          "description": "要求对方执行的检查项名称。具体怎么检查是各自仓的事。"
+          "description": "调用方声明的**验收清单**（检查项名称）。执行端没有同名结构化参数时，由调用方适配器透传进执行 prompt，或映射进执行端的自检清单（例如角色包 checklist 注入的 Ticket.selfChecks）。"
         },
         "outputs": {
           "type": ["array", "null"],
           "items": { "type": "string" },
-          "description": "要求对方交付的产物名称。"
+          "description": "调用方声明的**交付清单**（产物名称）。执行端没有同名结构化参数时，由调用方适配器透传进执行 prompt，或映射进执行端的结果契约 / 产物清单。"
         }
-      }
+      },
+      "examples": [
+        {
+          "mode": "formal",
+          "target_id": "legacy:dsh-superagent",
+          "role_id": "pr-delivery",
+          "checks": ["l1-gate", "diff-review"],
+          "outputs": ["report.md"]
+        },
+        {
+          "mode": null,
+          "target_id": "agent_host",
+          "role_id": null,
+          "checks": null,
+          "outputs": null
+        }
+      ]
     }
   },
   "examples": [

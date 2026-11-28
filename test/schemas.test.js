@@ -174,6 +174,25 @@ test('硬规则七：schema 与 types.ts 的 null 容忍度逐字段对齐', () 
   }
 });
 
+test('委派规格不强制调用方拥有每个概念（字段全是可选的）', () => {
+  // L0 提供词汇，不替每一方决定「你必须有档位概念」。要强制必填的一方在自己的
+  // 类型边界上强制（如 dsh-superagent 的委派授权边界）。
+  const spec = readSchema('delegation').$defs.delegationSpec;
+  assert.ok(
+    !('required' in spec) || spec.required.length === 0,
+    'DelegationSpec 不该有必填字段',
+  );
+  const body = types.slice(types.indexOf('export interface DelegationSpec'));
+  const block = body.slice(0, body.indexOf('\n}'));
+  for (const key of Object.keys(spec.properties)) {
+    assert.match(
+      block,
+      new RegExp(`^\\s+${key}\\?:`, 'm'),
+      `types.ts 的 DelegationSpec.${key} 应该是可选的`,
+    );
+  }
+});
+
 test('schema 与 types.ts 的枚举保持同步', () => {
   const pairs = [
     [readSchema('execution').properties.type.enum, /export type ExecutionType =([\s\S]*?);/],
