@@ -37,12 +37,15 @@
   `task_id`/`trigger_id`/`reply_to` 是服务端自己的 id 命名空间。
   **红线：服务端那个 `task_id` 不是 L0 的 `task_id`**，跨仓指向委派要用
   `job_id` / `a2a_task_id`。`correlation` 等到真有两个仓需要时再加，不预留。
-- **委派规格 ↔ 执行单的对应表写清楚了**（对着 `1acp` 的 `execution_submit` 真实形状核过）：
+- **委派规格 ↔ 执行单的对应表写清楚了**（对着 `1acp` 的 `execution_submit` 真实形状核过，
+  并经两仓确认）：
   `target_id`→`targetId`、`role_id`→`input.roleId` 直接对应；
-  `mode` 不是执行参数（它说的是产出资产的生命周期档位，1acp 落在角色资产上）；
-  `checks` / `outputs` 当前在 1acp 侧没有直接对应，**待两仓确认落点**——
-  长期没人落的字段就不该留在 L0。
-  顺带记下一个同名不同义的坑：1acp `resultContract` 里的 `deliveryMode` 是产物怎么落地，
+  **`mode` 不是执行参数**——它说的是产出资产的生命周期档位（能不能丢弃 /
+  能不能跨档位复用 `job_id` / 要不要冻结 `RevisionRef`），由调用方记账，
+  因此**在 `DelegationSpec` 里保持必填**；
+  **`checks` / `outputs` 是调用方声明的可选验收与交付清单**，执行端没有同名
+  结构化参数时由调用方适配器透传进 `prompt` 或映射进自检清单 / 结果契约。
+  顺带记下同名不同义的坑：1acp `resultContract` 里的 `deliveryMode` 是产物怎么落地，
   不是 L0 的 `SessionDeliveryMode`。
 
 ### 发布流程 tag 驱动化

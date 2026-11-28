@@ -451,9 +451,9 @@ v0.6.0 起，L0 除了六个核心对象，还多出三块**协作词汇**。它
 |---|---|---|
 | `target_id` | `targetId` | **直接对应** |
 | `role_id` | `input.roleId` | **直接对应**（executor 就是这么取的） |
-| `mode`（trial\|formal） | 无对应字段 | **不是执行参数**——见下 |
-| `checks` | 无直接对应 | 1acp 用 ticket 的 `check` 类 proposal 表达检查项 |
-| `outputs` | 无直接对应 | 1acp 的 `resultContract` 是**结果血缘**（`jobId` / `parentTaskId` / `artifactManifestPath` / `deliveryMode`），不是「要交付哪些产物」 |
+| `mode`（trial\|formal） | 无对应字段 | **不是执行参数**——它由调用方自己记账，见下 |
+| `checks` | 无同名结构化参数 | **调用方声明的可选验收清单**，见下 |
+| `outputs` | 无同名结构化参数 | **调用方声明的可选交付清单**，见下 |
 
 ⚠️ **`mode` 不是执行参数**，这条最容易误解：它说的是**产出资产处在哪个生命周期档位**
 （试跑的产出可丢弃可重来，正式的产出要留痕要审校），不是「这次调用怎么跑」。
@@ -461,14 +461,33 @@ v0.6.0 起，L0 除了六个核心对象，还多出三块**协作词汇**。它
 1acp 侧它落在**角色资产**上（`AssetLifecycle`：trial 可写、formal 快照不可变、
 只有 person 能晋升/回滚），dsh-superagent 侧它落在**委派授权**的档位上。
 
+**`mode` 在 `DelegationSpec` 里保持必填。** 它决定三件事：
+
+- 这次的产出**能不能丢弃**；
+- **能不能跨档位复用同一个 `job_id`**；
+- **要不要冻结 `RevisionRef`**（正式档的产出要留痕、要能被验收）。
+
+这三件都是**调用方对调用方负责**的事，所以它必填——调用方必须自己说清楚
+这次委派算不算数。
+
+**`checks` / `outputs` 是调用方声明的可选清单**，语义如下：
+
+- `checks`：这次委派要求执行的**验收清单**（检查项名称）。
+- `outputs`：这次委派要求交付的**交付清单**（产物名称）。
+- 当执行端**没有同名结构化参数**时，由**调用方适配器**把它们透传进执行 `prompt`，
+  或映射进执行端的自检清单 / 结果契约。这不是 L0 管的实现细节，但语义必须一致：
+  清单的意思由调用方声明，执行端要么照办、要么明确不接，**不许假装收下了**。
+
+> 1acp 侧建议未来给 `execution_submit` 加一个可选的 `lifecycleMode` 校验口：
+> 当调用方传 `formal` 而远端角色仍处在 `trial`（未加不可变锁）时，执行端应当
+> fail-closed 提醒，而不是静默用 trial 角色去跑正式单。
+> 这是 **1acp 侧的实现选择**，L0 不强制；但若加，请用 L0 的 `LifecycleMode`
+> 词汇（`trial` / `formal`），别再写第三份。
+
 ⚠️ 顺带一个同名不同义的坑：1acp `resultContract` 里那个 `deliveryMode` 是
 **产物怎么落地**（`artifacts` / `workspace_git` / `workspace_files` / `none`），
 **不是** L0 的 `SessionDeliveryMode`（`queue` / `steer`）。两者都叫 deliveryMode，
 含义正交，见 §15。
-
-> **如果某个字段长期没有任何执行方落地，它就不该留在 L0** —— 那是协议在长死词。
-> 上面三个「无直接对应」的字段请两仓确认落点：接就说明怎么接，不接就明说，
-> L0 据此把它挪出 `DelegationSpec` 或降为明确的可选项，并记进 CHANGELOG。
 
 ### 外部事件：`NotificationEvent` 与服务端投递契约的分工
 
