@@ -381,6 +381,9 @@ npx -p ajv-cli@5 -p ajv-formats@2 ajv validate --spec=draft2020 -c ajv-formats \
 ```
 
 每个 schema 自带 `examples`，可以直接抽出来当冒烟用例跑。
+**这些 example 是被校验过的**：本仓的 `npm test` 会用真正的 draft 2020-12 校验器
+（ajv，仅 devDependency——发布出去的包运行时依然零依赖）验证每个 example 都能通过
+自己的 schema，并检查跨文件 `$ref` 能解析。示例不是"示意"，是能跑的冒烟用例。
 
 ## 11. 明确不做
 

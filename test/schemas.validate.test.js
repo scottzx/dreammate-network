@@ -1,0 +1,113 @@
+/**
+ * L0 协议的真实校验：每个 schema 自带的 example 必须能通过自己的 schema。
+ *
+ * 为什么单独一个文件：`schemas.test.js` 是**漂移探测器**（schema 与 types.ts 对不对齐、
+ * 硬规则有没有被破坏），它零依赖、跑得快；而它**不验证 example 是否合法**——
+ * 一个枚举外的值也能让它 17/17 全绿。而 example 是随包发布的冒烟用例，
+ * 消费方会直接拿去用，非法 example 会一路飘到别的仓的测试里。
+ *
+ * 这里用真正的 draft 2020-12 校验器兜住这一层：schema 能不能编译（跨文件 $ref
+ * 能不能解析）、每个 example 是不是真的合法、以及几条必须被拒绝的反例。
+ *
+ * ajv 只是 devDependency：**发布出去的包运行时依然零依赖**。
+ */
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import Ajv2020 from 'ajv/dist/2020.js';
+import addFormats from 'ajv-formats';
+
+const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const NAMES = ['node', 'service', 'execution', 'session-ref', 'governance', 'delegation', 'message'];
+
+const readSchema = (name) =>
+  JSON.parse(fs.readFileSync(path.join(root, 'schemas', `${name}.schema.json`), 'utf8'));
+
+/** 建一个装好全部 schema 的校验器：先全部注册，跨文件 $ref 才能按 $id 解析。 */
+function buildAjv() {
+  const ajv = new Ajv2020({ strict: false, allErrors: true });
+  addFormats(ajv);
+  for (const name of NAMES) ajv.addSchema(readSchema(name));
+  return ajv;
+}
+
+test('每个 schema 都能编译（跨文件 $ref 能解析）', () => {
+  const ajv = buildAjv();
+  for (const name of NAMES) {
+    const schema = readSchema(name);
+    const validate = ajv.getSchema(schema.$id);
+    assert.ok(validate, `${name} 没有注册成功`);
+  }
+});
+
+test('每个 example 都真的通过自己的 schema', () => {
+  const ajv = buildAjv();
+  for (const name of NAMES) {
+    const schema = readSchema(name);
+    const validate = ajv.getSchema(schema.$id);
+    for (const [index, example] of (schema.examples ?? []).entries()) {
+      const ok = validate(example);
+      assert.ok(
+        ok,
+        `${name} 的 example[${index}] 不通过自己的 schema：${ajv.errorsText(validate.errors)}`,
+      );
+    }
+  }
+});
+
+test('反例：远端那套 10 态不许漏进 L0 的 ExecutionStatus', () => {
+  const ajv = buildAjv();
+  const validate = ajv.getSchema('https://dreammate.work/schemas/execution.schema.json');
+  const base = { id: 'E30', type: 'agent_execution', created_at: '2026-11-28T10:00:00Z' };
+  assert.ok(validate({ ...base, status: 'canceled' }), 'status=canceled 应当被接受');
+  for (const status of ['submitted', 'working', 'input_required', 'rejected', 'unknown']) {
+    assert.ok(!validate({ ...base, status }), `status=${status} 是对方仓的内部状态机，不该出现在 L0`);
+  }
+});
+
+test('反例：委派镜像的 status 复用 L0 枚举，不是远端 10 态', () => {
+  const ajv = buildAjv();
+  const validate = ajv.getSchema('https://dreammate.work/schemas/delegation.schema.json');
+  const base = { job_id: 'job-1', updated_at: '2026-11-28T10:00:00Z' };
+  assert.ok(validate({ ...base, status: 'waiting_for_user' }));
+  assert.ok(!validate({ ...base, status: 'submitted' }), '跨文件 $ref 必须指向 L0 的 ExecutionStatus');
+});
+
+test('反例：未知的行动者类别被拒绝', () => {
+  const ajv = buildAjv();
+  const validate = ajv.getSchema('https://dreammate.work/schemas/governance.schema.json');
+  assert.ok(validate({ kind: 'person', id: 'scott' }));
+  assert.ok(!validate({ kind: 'robot' }));
+});
+
+test('可选可空的字段必须真能收 null（数据库行里带的是显式 null）', () => {
+  const ajv = buildAjv();
+  const delegation = ajv.getSchema('https://dreammate.work/schemas/delegation.schema.json');
+  assert.ok(
+    delegation({
+      job_id: 'job-1',
+      updated_at: '2026-11-28T10:00:00Z',
+      lifecycle_mode: null,
+      status: null,
+      review_status: null,
+    }),
+    '镜像的 null 字段被拒了：裸 $ref 会丢掉 null',
+  );
+  const message = ajv.getSchema('https://dreammate.work/schemas/message.schema.json');
+  assert.ok(
+    message({ from_session_id: 'session-x', delivery_mode: null, correlation: null }),
+    '信封的 null 字段被拒了',
+  );
+});
+
+test('L0 刻意没有的东西，schema 里不许出现', () => {
+  const delegation = readSchema('delegation');
+  assert.ok('a2a_task_id' in delegation.properties, '远端 task id 应当叫 a2a_task_id');
+  assert.ok(!('task_id' in delegation.properties), '委派镜像里不许有 task_id');
+  assert.ok(!('state' in delegation.properties), '镜像不许复制远端的内部状态机');
+  const correlation = readSchema('message').$defs.correlation.properties;
+  assert.ok('a2a_task_id' in correlation);
+  assert.ok(!('task_id' in correlation));
+});
