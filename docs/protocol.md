@@ -439,6 +439,37 @@ v0.6.0 起，L0 除了六个核心对象，还多出三块**协作词汇**。它
 > 把它钉住**——比如 `['queue', 'steer'] as const satisfies readonly SessionDeliveryMode[]`。
 > 写错了编译就红；不钉住的话，L0 将来加了一个成员，消费方那份会静默漂移。
 
+### 委派规格怎么落到执行单
+
+`DelegationSpec` 是**请求侧**的词汇：它描述「这次委派是什么」。
+执行方**至少必须理解** `target_id` 与 `role_id`；其余字段是可选补充，
+执行方不实现时忽略即可。
+
+对着 `1acp` 的 `execution_submit`（当前真实形状）逐字段核过一遍：
+
+| L0 `DelegationSpec` | 1acp `execution_submit` | 状态 |
+|---|---|---|
+| `target_id` | `targetId` | **直接对应** |
+| `role_id` | `input.roleId` | **直接对应**（executor 就是这么取的） |
+| `mode`（trial\|formal） | 无对应字段 | **不是执行参数**——见下 |
+| `checks` | 无直接对应 | 1acp 用 ticket 的 `check` 类 proposal 表达检查项 |
+| `outputs` | 无直接对应 | 1acp 的 `resultContract` 是**结果血缘**（`jobId` / `parentTaskId` / `artifactManifestPath` / `deliveryMode`），不是「要交付哪些产物」 |
+
+⚠️ **`mode` 不是执行参数**，这条最容易误解：它说的是**产出资产处在哪个生命周期档位**
+（试跑的产出可丢弃可重来，正式的产出要留痕要审校），不是「这次调用怎么跑」。
+`execution_submit` 这类 RPC 描述的是**执行动作**，本身没有生命周期维度。
+1acp 侧它落在**角色资产**上（`AssetLifecycle`：trial 可写、formal 快照不可变、
+只有 person 能晋升/回滚），dsh-superagent 侧它落在**委派授权**的档位上。
+
+⚠️ 顺带一个同名不同义的坑：1acp `resultContract` 里那个 `deliveryMode` 是
+**产物怎么落地**（`artifacts` / `workspace_git` / `workspace_files` / `none`），
+**不是** L0 的 `SessionDeliveryMode`（`queue` / `steer`）。两者都叫 deliveryMode，
+含义正交，见 §15。
+
+> **如果某个字段长期没有任何执行方落地，它就不该留在 L0** —— 那是协议在长死词。
+> 上面三个「无直接对应」的字段请两仓确认落点：接就说明怎么接，不接就明说，
+> L0 据此把它挪出 `DelegationSpec` 或降为明确的可选项，并记进 CHANGELOG。
+
 ### 外部事件：`NotificationEvent` 与服务端投递契约的分工
 
 L0 的 `NotificationEvent` 只回答「**发生了什么**」：
