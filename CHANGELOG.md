@@ -18,6 +18,12 @@
 - **`ActorRef` 故意不带 `via`**：那是路由信息（从哪个入口来），属于行为层，不是身份本身。
   需要表达"挂在哪个上下文上"请用消息层的 `MessageCorrelation`；要在自家仓里记就从自家仓记。
   同时提醒：L0 的 schema 是宽松的，多塞字段 ajv 会放行，**真正的把关是 TypeScript 类型**。
+- **外部事件的分工写清楚了**（对着 `mcp-superagent` 的 `superagent_notify` 真实契约核过）：
+  L0 `NotificationEvent` 只管「发生了什么」（source / event_id / event_type / summary /
+  occurred_at，`source+event_id` 是幂等键）；`mode`/`at`/`team_id`/`fallback` 是服务端路由，
+  `task_id`/`trigger_id`/`reply_to` 是服务端自己的 id 命名空间。
+  **红线：服务端那个 `task_id` 不是 L0 的 `task_id`**，跨仓指向委派要用
+  `job_id` / `a2a_task_id`。`correlation` 等到真有两个仓需要时再加，不预留。
 
 ### 发布流程 tag 驱动化
 

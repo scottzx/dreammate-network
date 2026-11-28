@@ -436,8 +436,43 @@ v0.6.0 起，L0 除了六个核心对象，还多出三块**协作词汇**。它
 > 把它钉住**——比如 `['queue', 'steer'] as const satisfies readonly SessionDeliveryMode[]`。
 > 写错了编译就红；不钉住的话，L0 将来加了一个成员，消费方那份会静默漂移。
 
-### `ActorRef` 故意不带 `via`
+### 外部事件：`NotificationEvent` 与服务端投递契约的分工
 
+L0 的 `NotificationEvent` 只回答「**发生了什么**」：
+
+| 字段 | 含义 |
+|---|---|
+| `source` | 事件来源标识 |
+| `event_id` | 来源侧的唯一 id；**`source` + `event_id` 是幂等键** |
+| `event_type` | 事件类型标签，可省略 |
+| `summary` | 一句话说明 |
+| `occurred_at` | 事件发生时间，可省略（常常由接收方盖戳） |
+
+它**不回答「投给谁、怎么投」**。以 `mcp-superagent` 的 `superagent_notify`
+（对应 `POST /orchestrator/api/events/notify`）为例，两边的分工是：
+
+| superagent_notify 的参数 | 归属 | 说明 |
+|---|---|---|
+| `source` / `event_id` / `summary` / `event_type` | **L0 `NotificationEvent`** | 一一对应，语义相同 |
+| `mode`（auto/direct/group）、`at`、`team_id`、`fallback` | **服务端路由** | 投给谁、投私聊还是群聊、命中不了回不回退——是投递行为 |
+| `task_id`、`trigger_id`、`reply_to` | **服务端自己的 id 命名空间** | 见下面的红线 |
+| — | L0 `occurred_at` | 发送方一般不传，接收方盖戳 |
+
+⚠️ **红线：服务端那个 `task_id` 不是 L0 的 `task_id`。** 它是那家服务自己的任务 id，
+与 `TaskExecutionLink.task_id`、与委派镜像里的 `a2a_task_id` **三者都不是一回事**。
+跨仓的事件要指向一次委派，得用 `job_id` / `a2a_task_id`（`MessageCorrelation` 的词汇），
+不能拿服务端的 `task_id` 顶替。
+
+**什么时候才给 `NotificationEvent` 加 `correlation`：** 等到**两个仓**都真的需要
+在事件里带结构化上下文时再加，且加的是 `correlation?: MessageCorrelation`，
+不是自造一套。当前没有任何仓提出这个需求，所以先不加——
+L0 不预留用不上的灵活口。
+
+> 封闭世界的契约（严格、字段固定）放在**服务边界**上，比如 `superagent_notify`
+> 的入参就是 `additionalProperties: false`；L0 是**开放词汇表**，schema 保持宽松。
+> 严格性靠 TypeScript 类型与服务边界保证，不靠 L0 的 schema。
+
+### `ActorRef` 故意不带 `via`
 `ActorRef` 只有 `kind` / `id` / `agent` / `session_id` 四个字段，**没有 `via`**。
 
 这不是漏了，是刻意排除的：`via`（这条动作是从哪个入口来的——页面、转发、团队……）
