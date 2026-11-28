@@ -56,8 +56,23 @@ jobs:
       - name: Pack（先看清楚要发什么）
         run: npm pack --dry-run
 
+      # 幂等保护：版本已经在 registry 上就跳过发布。
+      # 有了它，回填历史 tag、重跑失败的 run、误推重复 tag 都不会把流水线跑红——
+      # npm 本来也拒绝覆盖已发布版本，只是那样会得到一个看着像事故的红叉。
+      - name: 该版本是否已发布
+        id: already
+        run: |
+          pkg="$(node -p "require('./package.json').name")"
+          ver="$(node -p "require('./package.json').version")"
+          if npm view "$pkg@$ver" version --registry=https://registry.npmjs.org >/dev/null 2>&1; then
+            echo "published=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::$pkg@$ver 已经在 registry 上，跳过发布（tag 仍用于对齐节奏）"
+          else
+            echo "published=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Publish
-        if: ${{ github.event_name == 'push' || !inputs.dry_run }}
+        if: ${{ (github.event_name == 'push' || !inputs.dry_run) && steps.already.outputs.published != 'true' }}
         run: npm publish --provenance --access public
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
