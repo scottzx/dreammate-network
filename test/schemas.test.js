@@ -17,7 +17,7 @@ const readSchema = (name) =>
   JSON.parse(fs.readFileSync(path.join(root, 'schemas', `${name}.schema.json`), 'utf8'));
 const types = fs.readFileSync(path.join(root, 'typescript', 'types.ts'), 'utf8');
 
-const NAMES = ['node', 'service', 'execution', 'session-ref'];
+const NAMES = ['node', 'service', 'execution', 'session-ref', 'governance', 'delegation', 'message'];
 
 test('每个 schema 都是合法 JSON，且自带身份与示例', () => {
   for (const name of NAMES) {
@@ -78,6 +78,101 @@ test('硬规则三：Node 不以 Agent 为前提，services 可以为空', () =>
   assert.ok(node.properties.services.minItems === undefined, 'services 不许有下限：无 Agent 的节点也是一等节点');
 });
 
+test('硬规则四：委派词汇不进 Execution（DelegationSpec 不是 Execution 的一部分）', () => {
+  // 委派是调用方侧的只读镜像，现实中发生的那一次工作行为才是 Execution。
+  // 把 delegation / lifecycle_mode 塞回 Execution，就是 task_id 事件的同款重演。
+  const forbidden = ['delegation', 'lifecycle_mode', 'mode', 'a2a_task_id', 'job_id', 'attempt_id', 'target_id', 'role_id'];
+  const execution = readSchema('execution');
+  for (const key of forbidden) {
+    assert.ok(!(key in execution.properties), `Execution 出现了 ${key}：委派词汇不许塞回执行记录`);
+    assert.ok(!(execution.required ?? []).includes(key));
+  }
+  const body = types.slice(types.indexOf('export interface Execution'));
+  const block = body.slice(0, body.indexOf('\n}'));
+  for (const key of forbidden) {
+    assert.ok(
+      !new RegExp(`^\\s+${key}\\??:`, 'm').test(block),
+      `types.ts 的 Execution 出现了 ${key}`,
+    );
+  }
+});
+
+test('硬规则五：远端 a2a_task_id 与本地 task_id 彻底隔离', () => {
+  // 远端 A2A 协议自己的 task id 是不透明外部 id，绝不能和本地 Task 的 id 混用。
+  const delegation = readSchema('delegation');
+  assert.ok(!('task_id' in delegation.properties), '远端 task id 必须叫 a2a_task_id');
+  assert.ok('a2a_task_id' in delegation.properties);
+  assert.ok(!('state' in delegation.properties), '镜像不许复制远端的内部状态机');
+
+  const correlation = readSchema('message').$defs.correlation.properties;
+  assert.ok(!('task_id' in correlation), '关联上下文里的远端 task id 必须叫 a2a_task_id');
+  assert.ok('a2a_task_id' in correlation);
+
+  for (const name of ['DelegationMirror', 'MessageCorrelation']) {
+    const body = types.slice(types.indexOf(`export interface ${name}`));
+    const block = body.slice(0, body.indexOf('\n}'));
+    assert.ok(!/^\s+task_id/m.test(block), `${name} 出现了 task_id：远端 id 与本地 task id 必须隔离`);
+    assert.ok(/^\s+a2a_task_id/m.test(block), `${name} 应该用 a2a_task_id`);
+  }
+});
+
+test('硬规则六：L0 不导出与消费方撞名的 DeliveryMode', () => {
+  // 1acp 已有导出的 DeliveryMode = artifacts|workspace_git|workspace_files|none，
+  // 指的是「产物怎么落地」；L0 的投递语义（queue|steer）与之同名不同义。
+  // 同名不同义比缺名字更危险，所以 L0 这边必须带 Session 前缀。
+  assert.ok(!/export type DeliveryMode\s*=/.test(types), 'L0 不许导出 DeliveryMode：请用 SessionDeliveryMode');
+  assert.ok(/export type SessionDeliveryMode\s*=/.test(types), 'types.ts 应该有 SessionDeliveryMode');
+  const mode = readSchema('message').$defs.sessionDeliveryMode;
+  assert.ok(mode, 'message schema 必须有 $defs/sessionDeliveryMode');
+  assert.deepEqual(mode.enum, ['queue', 'steer']);
+});
+
+test('硬规则七：schema 与 types.ts 的 null 容忍度逐字段对齐', () => {
+  // 漂移只发生在「schema 用裸 $ref + TS 允许 | null」这一类：内联类型的可选字段
+  // 都写成 ["X","null"]，唯独 $ref 没法这么写，于是 null 就悄悄丢了。
+  // 而数据库/JSON 行里带出来的是显式 null，不是「没这个字段」——
+  // 所以消费方按类型合法传出 null 时，ajv 不该报错。
+  const acceptsNull = (prop) => {
+    if (!prop) return false;
+    if (prop.type === 'null') return true;
+    if (Array.isArray(prop.type) && prop.type.includes('null')) return true;
+    if (Array.isArray(prop.anyOf)) return prop.anyOf.some(acceptsNull);
+    return false;
+  };
+
+  // 新增三块 schema 里的每个对象，都要和 types.ts 的对应 interface 对上。
+  const targets = [
+    ['governance', 'ActorRef', 'ActorRef'],
+    ['governance', '$defs.roleRef', 'RoleRef'],
+    ['governance', '$defs.revisionRef', 'RevisionRef'],
+    ['delegation', 'DelegationMirror', 'DelegationMirror'],
+    ['delegation', '$defs.delegationSpec', 'DelegationSpec'],
+    ['message', 'SessionMessageEnvelope', 'SessionMessageEnvelope'],
+    ['message', '$defs.correlation', 'MessageCorrelation'],
+    ['message', '$defs.notificationEvent', 'NotificationEvent'],
+  ];
+
+  for (const [schemaName, target, iface] of targets) {
+    const schema = readSchema(schemaName);
+    const props = target.startsWith('$defs.')
+      ? schema.$defs[target.slice('$defs.'.length)].properties
+      : schema.properties;
+    const body = types.slice(types.indexOf(`export interface ${iface}`));
+    const block = body.slice(0, body.indexOf('\n}'));
+    for (const [prop, propSchema] of Object.entries(props)) {
+      const line = block.split('\n').find((l) => new RegExp(`^\\s+${prop}\\??:`).test(l)) ?? '';
+      assert.ok(line, `types.ts 的 ${iface} 里找不到字段 ${prop}`);
+      const tsNullable = /\|\s*null/.test(line);
+      assert.equal(
+        tsNullable,
+        acceptsNull(propSchema),
+        `${schemaName}.${target}.${prop} 的 null 容忍度与 types.ts 不一致`
+          + `（schema=${acceptsNull(propSchema)}, ts=${tsNullable}）`,
+      );
+    }
+  }
+});
+
 test('schema 与 types.ts 的枚举保持同步', () => {
   const pairs = [
     [readSchema('execution').properties.type.enum, /export type ExecutionType =([\s\S]*?);/],
@@ -86,6 +181,13 @@ test('schema 与 types.ts 的枚举保持同步', () => {
     [readSchema('session-ref').properties.relation.enum, /export type EdgeRelation =([\s\S]*?);/],
     [readSchema('service').$defs.access.properties.protocol.enum, /export type Protocol =([\s\S]*?);/],
     [readSchema('service').properties.execution.enum, /export type ExecutionMode =([\s\S]*?);/],
+    [readSchema('governance').$defs.actorKind.enum, /export type ActorKind =([\s\S]*?);/],
+    [readSchema('governance').$defs.lifecycleMode.enum, /export type LifecycleMode =([\s\S]*?);/],
+    [readSchema('governance').$defs.reviewStatus.enum, /export type ReviewStatus =([\s\S]*?);/],
+    [readSchema('governance').$defs.governanceProposalKind.enum, /export type GovernanceProposalKind =([\s\S]*?);/],
+    [readSchema('governance').$defs.processRequestKind.enum, /export type ProcessRequestKind =([\s\S]*?);/],
+    [readSchema('governance').$defs.processRequestOutcome.enum, /export type ProcessRequestOutcome =([\s\S]*?);/],
+    [readSchema('message').$defs.sessionDeliveryMode.enum, /export type SessionDeliveryMode =([\s\S]*?);/],
   ];
   for (const [values, pattern] of pairs) {
     const declared = types.match(pattern)?.[1] ?? '';

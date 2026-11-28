@@ -1,0 +1,129 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dreammate.work/schemas/governance.schema.json",
+  "title": "DreamMate Actor Reference",
+  "description": "治理域的公共词汇：谁在行动（ActorRef）、以什么模式行动（LifecycleMode）、产物版本与验收结论（RevisionRef / ReviewStatus）、角色引用（RoleRef）、双钥匙高危提案的分类（GovernanceProposalKind）、过程审批的种类与结论（ProcessRequestKind / ProcessRequestOutcome）。这里只定义跨仓共用的分类词，不定义任何一方的流程：谁能裁决、要不要留证、状态怎么推进、提案怎么走完，都留在各自仓。",
+  "type": "object",
+  "required": ["kind"],
+  "properties": {
+    "kind": {
+      "$ref": "#/$defs/actorKind"
+    },
+    "id": {
+      "type": ["string", "null"],
+      "description": "行动者的稳定标识。人没有账号时也要给一个可区分的 id。",
+      "examples": ["scott", "coach-pm-01"]
+    },
+    "agent": {
+      "type": ["string", "null"],
+      "description": "行动者使用的 agent / 模型名。与 id 正交：同一个人可以换 agent。",
+      "examples": ["minimax-cn/MiniMax-M3.1-Flash"]
+    },
+    "session_id": {
+      "type": ["string", "null"],
+      "description": "行动者所在的会话。可以是本地 session id，也可以是 session:// URI。",
+      "examples": ["session://scott-mac/codex/01a0907c"]
+    }
+  },
+  "$defs": {
+    "actorKind": {
+      "type": "string",
+      "enum": ["person", "coach", "executor", "qa", "host", "application"],
+      "description": "行动者类别。person=真实的人，coach=负责给建议与把关的智能体，executor=实际干活的智能体，qa=独立复核方，host=宿主运行时，application=无智能体参与的应用。",
+      "examples": ["person", "coach", "executor"]
+    },
+    "lifecycleMode": {
+      "type": "string",
+      "enum": ["trial", "formal"],
+      "description": "这次工作处于什么模式。trial=试跑，产出可以丢弃、可以重来；formal=正式，产出要留痕、要被验收。它说的是这次工作的分量，与谁来干、用什么传输无关。",
+      "examples": ["trial", "formal"]
+    },
+    "reviewStatus": {
+      "type": "string",
+      "enum": ["pending", "accepted", "changes_requested"],
+      "description": "产物被验收的结论。changes_requested 是「已看过、但要求返工」——它和 rejected 不是一回事，前者还能继续改，后者是终态否定。",
+      "examples": ["pending", "accepted"]
+    },
+    "revisionRef": {
+      "type": "object",
+      "title": "Revision Reference",
+      "description": "产物的一次具体版本。revision 与 digest 一起构成乐观锁：拿着旧的 revision 去提交会被拒绝，避免覆盖掉别人刚交的新版本。",
+      "required": ["revision", "digest"],
+      "properties": {
+        "revision": {
+          "type": "string",
+          "minLength": 1,
+          "description": "版本标识，由产出方定义（如递增号或 revision id）。"
+        },
+        "digest": {
+          "type": "string",
+          "minLength": 1,
+          "description": "该版本内容的内容摘要（如 sha256）。",
+          "examples": ["sha256:9f2c1e..."]
+        }
+      }
+    },
+    "roleRef": {
+      "type": "object",
+      "title": "Role Reference",
+      "description": "对某个角色的引用。只给 id，不给角色的内容——角色的指令、检查项、评测集是各自仓的资产，不进协议。",
+      "required": ["id"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "角色标识。",
+          "examples": ["pr-delivery", "ticket-reviewer"]
+        },
+        "name": {
+          "type": ["string", "null"],
+          "description": "人类可读名称，可省略。"
+        },
+        "session_id": {
+          "type": ["string", "null"],
+          "description": "该角色当前的会话引用，可省略。",
+          "examples": ["session://scott-mac/codex/01a0907c"]
+        }
+      }
+    },
+    "governanceProposalKind": {
+      "type": "string",
+      "enum": ["eval_change", "permission_escalation", "promote_formal"],
+      "description": "双钥匙高危提案的分类。这三类会改动评测、放宽权限、或把试跑升为正式，因此需要人逐条裁决。「谁批、怎么留证」是各自仓的规则，协议只认这三个分类词。",
+      "examples": ["eval_change", "promote_formal"]
+    },
+    "processRequestKind": {
+      "type": "string",
+      "enum": ["permission", "question", "plan"],
+      "description": "过程审批请求的种类。permission=要放行一次工具或权限使用，question=要人回答一个问题，plan=要人认可一份计划。",
+      "examples": ["permission", "plan"]
+    },
+    "processRequestOutcome": {
+      "type": "string",
+      "enum": ["approved", "rejected", "canceled", "accepted", "abandoned"],
+      "description": "过程审批请求的结论。approved=放行，rejected=拒绝，canceled=请求方自己撤销，accepted=人认可了内容，abandoned=挂起后无人处理。拼写统一单 l 的 canceled。",
+      "examples": ["approved", "canceled"]
+    }
+  },
+  "examples": [
+    {
+      "kind": "person",
+      "id": "scott"
+    },
+    {
+      "kind": "coach",
+      "id": "coach-pm-01",
+      "agent": "minimax-cn/MiniMax-M3.1-Flash",
+      "session_id": "session://scott-mac/codex/01a0907c"
+    },
+    {
+      "kind": "executor",
+      "id": "agent-worker-07",
+      "session_id": "session://scott-mac/claude/9c11ab02"
+    },
+    {
+      "kind": "application",
+      "id": "a2a-gateway"
+    }
+  ]
+}

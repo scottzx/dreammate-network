@@ -1,7 +1,7 @@
 # dreammate-network
 
 > DreamMate Network 的 **L0 协议包**：schema + TypeScript 类型，零运行时依赖，**不含业务逻辑**。
-> 版本 **0.5.0** ｜ 状态：**已发布**（npm: `@1agents/dreammate-network`）
+> 版本 **0.6.0** ｜ 状态：**已发布**（npm: `@1agents/dreammate-network`）
 >
 > 这不是 Agent Network，是 Capability Network —— 让设备和软件向智能体公开自己的能力。
 > **登记、发现、执行调用** 由 `@1agents/dreammate-node` 承担；本包只提供共用词汇。
@@ -13,7 +13,7 @@
 
 ## 是什么
 
-四个 JSON Schema + 一份 TS 类型投影，把跨设备、跨语言、跨 Agent 运行时需要共识的所有对象写成公共语言：
+七个 JSON Schema + 一份 TS 类型投影，把跨设备、跨语言、跨 Agent 运行时需要共识的所有对象写成公共语言：
 
 | 概念 | 干什么 |
 |---|---|
@@ -23,6 +23,9 @@
 | **Resource** | 拥有什么（声明 URI scheme，如 `recording://…`） |
 | **Execution** | 现实中发生的一次工作行为 |
 | **Session** | 这一次的工作上下文（`session://<node>/<runtime>/<session_id>`） |
+
+v0.6.0 起另有一组**协作词汇**：谁在行动（`ActorRef`）、一次委派的状态（`DelegationMirror`）、
+跨会话消息的信封（`SessionMessageEnvelope`）。详见 [docs/protocol.md §13](docs/protocol.md)。
 
 Graph 的边（`references` / `initiates` / `opens` / `delegates` / `produces` / `accesses`）由调用事件实时写入，不靠后台扫库猜 DAG。
 
@@ -34,9 +37,13 @@ dreammate-network/
 │   ├── node.schema.json           NodeManifest
 │   ├── service.schema.json        Service / AccessDescriptor / MethodDescriptor / SkillDescriptor
 │   ├── execution.schema.json      Execution
-│   └── session-ref.schema.json    SessionRef（图的边）
+│   ├── session-ref.schema.json    SessionRef（图的边）
+│   ├── governance.schema.json     ActorRef / LifecycleMode / ReviewStatus / RevisionRef / RoleRef / 治理枚举
+│   ├── delegation.schema.json     DelegationMirror / DelegationSpec
+│   └── message.schema.json        SessionMessageEnvelope / SessionDeliveryMode / NotificationEvent
 ├── typescript/types.ts            上述 schema 的 TS 投影，与 schema 一一对应
 ├── docs/protocol.md               协议正文（设计、约定、示例）
+├── CHANGELOG.md                   每次改了什么（多个仓在消费，变更记录不能没有）
 └── package.json
 ```
 
@@ -104,6 +111,8 @@ npx -p ajv-cli@5 -p ajv-formats@2 ajv validate --spec=draft2020 -c ajv-formats \
 | **Capability ≠ Resource** | 调度侧（`invoke`）与检索侧（`search` / `read`）路径缠在一起 |
 | **Execution 不含 `task_id`** | 体外循环（想到了直接干）变成非法状态 |
 | **`protocol` 不写进数据模型** | 数据模型里不存在「MCP Capability / HTTP Capability」，传输方式只出现在 `access[]` |
+| **委派词汇不进 `Execution`** | 把「怎么委派」塞回执行记录，就是 `task_id` 事件的同款重演 |
+| **`a2a_task_id` ≠ `task_id`** | 远端的外部 id 与本地 Task 的 id 混用，跨仓关联会指向错误的任务 |
 
 ## 依赖规则
 
@@ -209,7 +218,11 @@ L4 ─→ L3 ─→ L2 / L1 ─→ L0
 
 ## 版本
 
-`PROTOCOL_VERSION = "0.5.0"`，与 `package.json` 同步。v0.x 期间 schema 仍可能破坏性变更，以设计册 06-实施路线图的 M1–M5 验收结果为准收敛。
+`PROTOCOL_VERSION = "0.6.0"`，与 `package.json` 同步。v0.x 期间 schema 仍可能破坏性变更，以设计册 06-实施路线图的 M1–M5 验收结果为准收敛。
+
+v0.6.0 是**纯增量**：既有 schema 的字段与语义一律未改，只加了三块协作词汇，
+以及 `ExecutionStatus` 的一个新成员 `canceled`。变更明细见 [CHANGELOG.md](CHANGELOG.md)，
+兼容规则见 [docs/protocol.md §14](docs/protocol.md)。
 
 ## 出处
 

@@ -1,4 +1,4 @@
-# DreamMate Network Protocol v0.5.0
+# DreamMate Network Protocol v0.6.0
 
 > L0 协议层。**零依赖，不含业务逻辑。**
 > 设计依据：1agents 工作区的 `docs/architecture/dreammate-network/`（10 篇设计册，不随本包发布）
@@ -67,7 +67,7 @@ Execution
 | **Capability ≠ Resource** | 调度侧与检索侧路径缠在一起 |
 | **Execution 不含 task_id** | 体外循环（想到了直接干）变成非法状态 |
 
-## 3. 四个 Schema
+## 3. 七个 Schema
 
 | 文件 | 对应类型 | 用在哪 |
 |------|----------|--------|
@@ -75,12 +75,31 @@ Execution
 | [`schemas/service.schema.json`](../schemas/service.schema.json) | `Service`、`AccessDescriptor` | 嵌在 Node Manifest 内 |
 | [`schemas/execution.schema.json`](../schemas/execution.schema.json) | `Execution` | `POST /executions`、`PATCH /executions/:id` |
 | [`schemas/session-ref.schema.json`](../schemas/session-ref.schema.json) | `SessionRef` | 跨机 Session 引用与图的边 |
+| [`schemas/governance.schema.json`](../schemas/governance.schema.json) | `ActorRef`（+ 8 个 `$defs`） | 谁在行动、以什么模式、验收结论、角色引用 |
+| [`schemas/delegation.schema.json`](../schemas/delegation.schema.json) | `DelegationMirror`（+ `DelegationSpec`） | 一次委派的只读投影 |
+| [`schemas/message.schema.json`](../schemas/message.schema.json) | `SessionMessageEnvelope`（+ 3 个 `$defs`） | 跨会话投递与外部事件信封 |
 
 Schema 与 [`typescript/types.ts`](../typescript/types.ts) 一一对应，**改动必须同步两边**。
 
 `TaskExecutionLink` 与 `PlanningClass` 只在 types.ts 里，没有对应 schema——
 前者是 Control Plane 侧的存储关系（不在节点间传输），后者是从时间事实推导出的
 分类命名（协议不存储它，也不在 L0 实现推导）。
+
+### null 容忍度必须两边一致
+
+改 schema 就得同时改 `typescript/types.ts`，反之亦然。具体的硬约束：
+
+| 字段形态 | schema 怎么写 | types.ts 怎么写 |
+|---|---|---|
+| 必填 | `"type": "X"` | `x: X` |
+| 可选、可为 null | `"type": ["X", "null"]` | `x?: X \| null` |
+| 可选、不接受 null | `"type": "X"` | `x?: X` |
+| 可选、可为 null、**用 `$ref` 指向别处** | `"anyOf": [{ "$ref": … }, { "type": "null" }]` | `x?: X \| null` |
+
+⚠️ 最后一行最容易漏：**裸 `$ref` 只指向 `type: "string"` / `type: "object"`，
+不会带上 null**。数据库/JSON 行里带出来的是显式 null，不是「没这个字段」，
+消费方按类型合法传出 null 时校验就会报错。`test/schemas.test.js` 有一条
+逐字段门禁钉住这件事（硬规则七），新增 `$ref` 字段时请一并想清楚。
 
 ## 4. URI 方案
 
@@ -352,11 +371,18 @@ npx -p ajv-cli@5 -p ajv-formats@2 ajv validate --spec=draft2020 -c ajv-formats \
 # 否则 ajv 会报 unknown format "date-time"。
 npx -p ajv-cli@5 -p ajv-formats@2 ajv validate --spec=draft2020 -c ajv-formats \
   -s schemas/execution.schema.json -d your-execution.json
+
+# DelegationMirror 跨文件 $ref 了 governance 的枚举与 execution 的 status，
+# 两个都要用 -r 带进来，否则 ajv 会报 can't resolve reference。
+npx -p ajv-cli@5 -p ajv-formats@2 ajv validate --spec=draft2020 -c ajv-formats \
+  -s schemas/delegation.schema.json \
+  -r schemas/governance.schema.json -r schemas/execution.schema.json \
+  -d your-mirror.json
 ```
 
 每个 schema 自带 `examples`，可以直接抽出来当冒烟用例跑。
 
-## 11. 第一版明确不做
+## 11. 明确不做
 
 - ❌ 不写任何业务逻辑（本包只是公共语言）
 - ❌ Capability 不带 provider / permission / availability 元数据
@@ -365,8 +391,79 @@ npx -p ajv-cli@5 -p ajv-formats@2 ajv validate --spec=draft2020 -c ajv-formats \
 - ❌ 不做 Capability 调度评分
 - ❌ 不要求所有能力统一成 MCP
 - ❌ 不存 `planned = true/false`（由时间事实推导）
+- ❌ 不收任何一方的**内部状态机**（远端的 `submitted`/`working`/`input_required` 等 10 态不进 L0）
+- ❌ 不收 ticket 提案族（`ProposalKind` 的 `check|role|qa|locked`、`ProposalState`）
+- ❌ 不收 Coach 动作名——用 `Service.methods` + `MethodDescriptor` 声明发现，不硬编码进数据模型
+- ❌ 不收通知的路由参数（`mode: auto|direct|group` / `at` / `team_id` / `fallback`）
+- ❌ 不收投递队列的合并算法、绑定表刷新策略、各 RPC 方法名、正文的渲染格式
+- ❌ 不把委派词汇塞进 `Execution`
 
 ## 12. 版本
 
-`PROTOCOL_VERSION = "0.5.0"`，与 `package.json` 同步。v0.x 期间 schema 仍可能破坏性变更，
+`PROTOCOL_VERSION = "0.6.0"`，与 `package.json` 同步。v0.x 期间 schema 仍可能破坏性变更，
 以设计册 06-实施路线图的 M1–M5 验收结果为准收敛。
+
+## 13. Stage 0 协作词汇（v0.6.0）
+
+v0.6.0 起，L0 除了六个核心对象，还多出三块**协作词汇**。它们回答的是
+「谁在做什么、这次委派到哪了、这条消息挂在哪个上下文上」。
+
+| 块 | 根对象 | 里面有什么 |
+|----|--------|-----------|
+| 治理 | `ActorRef` | `ActorKind`、`LifecycleMode`、`ReviewStatus`、`RevisionRef`、`RoleRef`、`GovernanceProposalKind`、`ProcessRequestKind`、`ProcessRequestOutcome` |
+| 委派 | `DelegationMirror` | 只读投影；`DelegationSpec` 在 `$defs` 里 |
+| 消息 | `SessionMessageEnvelope` | `SessionDeliveryMode`、`MessageCorrelation`、`NotificationEvent` |
+
+三条要记住的边界：
+
+1. **`DelegationMirror` 不是 `Execution`。** 它是调用方侧的只读镜像，写不进执行账本。
+   `Execution` 也不长出 `delegation` / `lifecycle_mode` 这类字段——那是 `task_id`
+   事件的同款重演。
+2. **`a2a_task_id` 是远端的外部 id**，和 `TaskExecutionLink.task_id` 是两回事，
+   不得混用、不得同现于一个对象。
+3. **镜像的 `status` 直接复用 `ExecutionStatus`**，不新造第二套状态词汇。
+   审校结论另看 `review_status`。
+
+## 14. 兼容规则
+
+L0 是被多个仓同时消费的契约，改动前先看这一节。
+
+| 改动 | 允许吗 | 代价 |
+|------|-------|------|
+| 新增 schema 文件 / 新增可选字段 / 新增独立类型 | ✅ | 版本递进 minor |
+| 枚举新增成员 | ✅ 但必须公告 | CHANGELOG 写明「枚举名 + 新增成员」 |
+| 删除字段 / 改语义 / 收紧 required / 改字段名 | ⚠️ 0.x 允许 | 必须同版本给迁移说明 |
+
+两条硬约束：
+
+- **每次 schema 变更 = `PROTOCOL_VERSION` 递进 minor**，不允许只改 schema 不升版本。
+- **消费方义务：对未知枚举成员必须有 default 分支。** 0.x 允许枚举新增成员，
+  就是为了让消费方不用每次都跟着升级；前提是消费方别把未知成员当错误处理。
+
+> ⚠️ npm 的 `^0.5.0` **不包含** 0.6.0（0.x 的 caret 是 minor 锁）。要用新词汇必须
+> 显式升到 `"@1agents/dreammate-network": "^0.6.0"`。同一 workspace 内不要同时存在
+> 两个 L0 版本，否则同名 enum 会出现两份。
+
+## 15. 消费方命名映射与已知撞名
+
+v0.6.0 是多个仓同时升级的版本，撞名在所难免。这一节把**已经查实的**撞名列清楚，
+别名导入是消费方自己的事，协议不替谁改类型名。
+
+### 1acp（`packages/service/src`）
+
+| 1acp 现有 | 与 L0 的关系 | 建议 |
+|---|---|---|
+| `AssetLifecycle`（`roles/asset-lifecycle.ts:25`，`trial`/`formal`） | **与 L0 `LifecycleMode` 完全一致** | 改用 L0 的 `LifecycleMode`，别再写第二份 |
+| `LifecycleActor`（`asset-lifecycle.ts:27`，`person`/`coach`/`executor`） | L0 `ActorKind` 的**子集**（L0 多 `qa`/`host`/`application`） | 只要子集就保留原类型；要覆盖全域就改用 L0 |
+| `GOVERNANCE_PROPOSAL_KINDS` / `GovernanceProposalKind`（`execution/ticket.ts:13-14`） | **与 L0 `GovernanceProposalKind` 完全一致** | 从 L0 派生，别再自己写一份 |
+| `DeliveryMode`（`a2a/job-directory.ts:11`，`artifacts`/`workspace_git`/`workspace_files`/`none`） | **同名不同义**：那指的是「产物怎么落地」 | 保留原名不动。L0 这边已改名 `SessionDeliveryMode` 避开 |
+| `session-delivery.ts:9` 的局部 `deliveryModeSchema`（`queue`/`steer`） | 与 L0 `SessionDeliveryMode` 一致 | 需要跨仓共享时改用 L0 的 |
+
+### dsh-superagent
+
+| dsh-superagent 现有 | 与 L0 的关系 | 建议 |
+|---|---|---|
+| `src/core/model.ts` 的 `ActorRef { source, id }`（Source 域） | **同名不同义**：那是「来源」不是「行动者」 | 别名导入：`import type { ActorRef as GovernanceActorRef }` |
+
+> 这一节是**迁移期的对照表**，不是长期契约。各仓都迁完之后就把它删掉。
+> 新增消费方时，请把自己的撞名补进来——这一节的价值随参与者增加而增加。

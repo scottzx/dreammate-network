@@ -1,0 +1,158 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dreammate.work/schemas/delegation.schema.json",
+  "title": "DreamMate Delegation Mirror",
+  "description": "一次委派的只读投影（DelegationMirror）及其委派规格（DelegationSpec）。它是调用方侧的镜像，不是 Execution：现实中发生的那一次工作行为仍然是 Execution，这里只镜像对方回执里与跨仓相关的那几个事实。**不要**把 delegation / lifecycle_mode 塞进 Execution——那正是 task_id 事件的同款重演。a2a_task_id 是远端的外部 id，与 TaskExecutionLink.task_id 是两回事，不得混用。",
+  "type": "object",
+  "required": ["job_id", "updated_at"],
+  "properties": {
+    "job_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "这次委派在远端的作业 id。"
+    },
+    "attempt_id": {
+      "type": ["string", "null"],
+      "description": "作业下的某一次执行尝试。续派会产生新的 attempt，job 不变。"
+    },
+    "a2a_task_id": {
+      "type": ["string", "null"],
+      "description": "远端 A2A 协议自己的 task id。**不透明外部 id**：它不是本地 Task 的 id，也不参与 TaskExecutionLink 的关联。",
+      "examples": ["a2a-task-8f21c0"]
+    },
+    "session_id": {
+      "type": ["string", "null"],
+      "description": "被委派方这次工作的会话。可以是本地 session id，也可以是 session:// URI。",
+      "examples": ["session://scott-mac/codex/01a0907c"]
+    },
+    "target_id": {
+      "type": ["string", "null"],
+      "description": "被委派给谁（已登记的执行目标或角色）。"
+    },
+    "role_id": {
+      "type": ["string", "null"],
+      "description": "被委派方扮演的角色 id。",
+      "examples": ["pr-delivery"]
+    },
+    "lifecycle_mode": {
+      "anyOf": [
+        { "$ref": "https://dreammate.work/schemas/governance.schema.json#/$defs/lifecycleMode" },
+        { "type": "null" }
+      ],
+      "description": "这次委派的模式。显式 null 与省略等价——数据库/JSON 行里带出来的是 null，不是「没这个字段」。"
+    },
+    "status": {
+      "anyOf": [
+        { "$ref": "https://dreammate.work/schemas/execution.schema.json#/properties/status" },
+        { "type": "null" }
+      ],
+      "description": "粗粒度进展。直接复用 L0 既有的 ExecutionStatus 取值，不新造第二套状态词汇：远端还在 queued / running / failed / canceled 而尚未进入审校阶段时，由它表达。审校结论另看 review_status。"
+    },
+    "result_revision": {
+      "type": ["string", "null"],
+      "description": "当前产物的版本。与 result_digest 一起构成乐观锁。"
+    },
+    "result_digest": {
+      "type": ["string", "null"],
+      "description": "当前产物的内容摘要。",
+      "examples": ["sha256:9f2c1e..."]
+    },
+    "review_status": {
+      "anyOf": [
+        { "$ref": "https://dreammate.work/schemas/governance.schema.json#/$defs/reviewStatus" },
+        { "type": "null" }
+      ],
+      "description": "验收结论。还没进入审校阶段时为 null——它表达的是「还没审」，不是「审了但没结论」。"
+    },
+    "pending_approval_id": {
+      "type": ["string", "null"],
+      "description": "当前挂着的那个审批请求 id。有值表示在等人拍板，不是终态。"
+    },
+    "pending_proposal_count": {
+      "type": ["integer", "null"],
+      "minimum": 0,
+      "description": "还没裁决的提案条数。"
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "这份镜像的最后更新时间。"
+    }
+  },
+  "$defs": {
+    "delegationSpec": {
+      "type": "object",
+      "title": "Delegation Specification",
+      "description": "一次委派的规格：交给谁、以什么模式、要检查什么、产出什么。它描述「怎么委派」，不是 Execution 的一部分——不要把它塞进 Execution 的字段里。",
+      "required": ["mode"],
+      "properties": {
+        "mode": {
+          "$ref": "https://dreammate.work/schemas/governance.schema.json#/$defs/lifecycleMode"
+        },
+        "target_id": {
+          "type": ["string", "null"],
+          "description": "交给谁（已登记的执行目标或角色）。"
+        },
+        "role_id": {
+          "type": ["string", "null"],
+          "description": "要求对方扮演的角色 id。"
+        },
+        "checks": {
+          "type": ["array", "null"],
+          "items": { "type": "string" },
+          "description": "要求对方执行的检查项名称。具体怎么检查是各自仓的事。"
+        },
+        "outputs": {
+          "type": ["array", "null"],
+          "items": { "type": "string" },
+          "description": "要求对方交付的产物名称。"
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "job_id": "job-0ba07988",
+      "attempt_id": "attempt-1",
+      "a2a_task_id": "a2a-task-8f21c0",
+      "session_id": "session://scott-mac/codex/01a0907c",
+      "target_id": "legacy:dsh-superagent",
+      "role_id": "pr-delivery",
+      "lifecycle_mode": "formal",
+      "status": "running",
+      "result_revision": "rev-7",
+      "result_digest": "sha256:9f2c1e...",
+      "review_status": "pending",
+      "pending_approval_id": "approval-31",
+      "pending_proposal_count": 2,
+      "updated_at": "2026-11-28T10:01:00.230Z"
+    },
+    {
+      "job_id": "job-4213343b",
+      "attempt_id": null,
+      "a2a_task_id": null,
+      "lifecycle_mode": "trial",
+      "status": "completed",
+      "review_status": "accepted",
+      "pending_approval_id": null,
+      "pending_proposal_count": 0,
+      "updated_at": "2026-11-28T09:12:41.000Z"
+    },
+    {
+      "job_id": "job-7771c0de",
+      "attempt_id": null,
+      "a2a_task_id": null,
+      "session_id": null,
+      "target_id": null,
+      "role_id": null,
+      "lifecycle_mode": null,
+      "status": null,
+      "result_revision": null,
+      "result_digest": null,
+      "review_status": null,
+      "pending_approval_id": null,
+      "pending_proposal_count": null,
+      "updated_at": "2026-11-28T09:00:00.000Z"
+    }
+  ]
+}
