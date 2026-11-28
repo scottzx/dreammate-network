@@ -436,6 +436,23 @@ v0.6.0 起，L0 除了六个核心对象，还多出三块**协作词汇**。它
 > 把它钉住**——比如 `['queue', 'steer'] as const satisfies readonly SessionDeliveryMode[]`。
 > 写错了编译就红；不钉住的话，L0 将来加了一个成员，消费方那份会静默漂移。
 
+### `ActorRef` 故意不带 `via`
+
+`ActorRef` 只有 `kind` / `id` / `agent` / `session_id` 四个字段，**没有 `via`**。
+
+这不是漏了，是刻意排除的：`via`（这条动作是从哪个入口来的——页面、转发、团队……）
+是**路由信息**，属于行为层，不是「谁在行动」这个身份本身。把它放进 `ActorRef`，
+等于让 L0 随各家的工作流长出新字段——这正是 L0 要守住的那条线。
+
+需要表达"这条消息挂在哪个上下文上"时，用消息层的 `MessageCorrelation`
+（`ticket_id` / `team_id` / `job_id` / `a2a_task_id` / `pending_approval_id`）；
+需要在自家仓里记"这个动作从哪来"，记在自家仓，不要往 L0 的 `ActorRef` 上加。
+
+> ⚠️ L0 的 schema 是**宽松**的（不设 `additionalProperties: false`），所以多塞一个
+> `via` 之类的字段，**ajv 校验会悄悄放行**——真正的把关是 TypeScript 的类型：
+> 对象字面量上的多余字段会被编译期拒绝。消费方若要把自有对象喂给 L0 校验，
+> 请确保它是通过 L0 类型标注的，别靠 schema 拦。
+
 ## 14. 兼容规则
 
 L0 是被多个仓同时消费的契约，改动前先看这一节。

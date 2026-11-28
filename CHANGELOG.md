@@ -15,6 +15,9 @@
 - **L0 只导出类型，不导出运行时枚举数组**：消费方拿值要自己写，但要**用类型钉住**
   （`as const satisfies readonly SessionDeliveryMode[]`），否则 L0 将来加成员时
   消费方那份会静默漂移。这条是从 `1acp` 接入 `SessionDeliveryMode` 时暴露出来的。
+- **`ActorRef` 故意不带 `via`**：那是路由信息（从哪个入口来），属于行为层，不是身份本身。
+  需要表达"挂在哪个上下文上"请用消息层的 `MessageCorrelation`；要在自家仓里记就从自家仓记。
+  同时提醒：L0 的 schema 是宽松的，多塞字段 ajv 会放行，**真正的把关是 TypeScript 类型**。
 
 ### 发布流程 tag 驱动化
 
