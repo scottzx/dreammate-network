@@ -8,6 +8,14 @@
 
 ## 未发布（Unreleased）
 
+### 协议正文补两条消费方实际问出来的语义（不改 schema，不改类型）
+
+- **`correlation: {}` 与「没有这个键」等价**：`MessageCorrelation` 的字段全部可选，
+  空对象就是「没有关联上下文」。消费方要不要归一化是它自己的实现选择，但都该认这两者等价。
+- **L0 只导出类型，不导出运行时枚举数组**：消费方拿值要自己写，但要**用类型钉住**
+  （`as const satisfies readonly SessionDeliveryMode[]`），否则 L0 将来加成员时
+  消费方那份会静默漂移。这条是从 `1acp` 接入 `SessionDeliveryMode` 时暴露出来的。
+
 ### 发布流程 tag 驱动化
 
 `publish.yml` 早就是「推 `v*` tag 自动 `npm publish`」，这次把它正式用起来：
