@@ -6,9 +6,52 @@
 版本号两处必须同步：`package.json.version` 与 `typescript/types.ts` 的
 `PROTOCOL_VERSION`（`test/schemas.test.js` 会钉住这一点）。
 
-## 未发布（Unreleased）
+## 0.7.0（未发布）
 
-### 本仓自己校验自己的 example（补一个被证实的门禁漏洞）
+### 唯一的 schema 变更：`DelegationSpec.mode` 改为可选可空
+
+两仓给完准话后的收敛结果：L0 **不强制每一方都有生命周期档位这个概念**。
+
+- `schemas/delegation.schema.json`：`$defs.delegationSpec` **去掉 `required`**，
+  `mode` 从裸 `$ref` 改成 `anyOf: [{$ref}, {type:"null"}]`
+- `typescript/types.ts`：`DelegationSpec.mode: LifecycleMode` → `mode?: LifecycleMode | null`
+
+**为什么放宽**：没有档位概念的调用方若被迫填一个，要么谎报 `trial`（产出可能被静默丢弃），
+要么谎报 `formal`（平白背上审校要求）——**两种谎报都比缺省更糟**。
+要强制必填的一方在自己的类型边界上强制（dsh-superagent 已在它的委派授权边界上强制）。
+
+**向后兼容**：放宽 `required` 不破坏现有生产方（他们照传 `mode` 一样合法），
+也不破坏已发布的 0.6.0 消费方。读模型 `DelegationMirror.lifecycle_mode`
+本来就是可选可空，现在写模型与它对称了。
+
+语义：`mode` 不声明或为 null = **调用方没有档位概念**，**不是 trial**。
+
+### 委派规格的语义落定（两仓确认）
+
+- `mode` **不是执行参数**，它说的是产出资产处在哪个生命周期档位；
+  由调用方记账，不进 `execution_submit`。
+- `checks` / `outputs` 是**调用方声明的可选清单**（验收清单 / 交付清单）；
+  执行端没有同名结构化参数时，由调用方适配器透传进 `prompt`，
+  或映射进执行端的自检清单 / 结果契约。
+- 1acp 侧采纳可选的 `input.lifecycleMode` fail-closed 校验口（与 `input.roleId` 同层，
+  类型复用 L0 的 `LifecycleMode`），并通过 `projectDelegationMirror({ lifecycleMode })`
+  直出到 `DelegationMirror.lifecycle_mode`。**1acp 侧实现选择，L0 不强制。**
+
+### 文档更正
+
+§13 原先写「1acp 用 ticket 的 `check` 类 proposal 表达检查项」——**不准确**：
+`ticket.proposals` 里 `kind: 'check'` 的是**提议新增/修订角色检查规则**的演化提议，
+不是单次任务的检查清单；单次执行的检查项由角色包 `checklist.json` 在 `openTicket()`
+时注入 `Ticket.selfChecks`，再由 `applyChecks()` 验核。已按 1acp 的指正更正。
+
+### 新增两条门禁
+
+- `$defs` 里的 example 也要真的合法（并断言「至少检查到一个」，防这条测试空跑）
+- `DelegationSpec` 的字段**全是可选的**（钉住「L0 不强制每一方都有每个概念」）
+
+### 以下是 0.6.0 之后、随 0.7.0 一并发布的改动
+
+#### 本仓自己校验自己的 example（补一个被证实的门禁漏洞）
 
 实测发现：`test/schemas.test.js` 只检查 example 的必填字段齐不齐，**不验证它是否真能
 通过自己的 schema**——把 `governance` 的 `example[0].kind` 改成枚举外的 `'robot'`，

@@ -57,6 +57,28 @@ test('每个 example 都真的通过自己的 schema', () => {
   }
 });
 
+test('$defs 里的 example 也必须真的合法', () => {
+  const ajv = buildAjv();
+  let checked = 0;
+  for (const name of NAMES) {
+    const schema = readSchema(name);
+    for (const [defName, def] of Object.entries(schema.$defs ?? {})) {
+      if (!Array.isArray(def.examples) || def.examples.length === 0) continue;
+      const validate = ajv.compile({ ...def });
+      for (const [index, example] of def.examples.entries()) {
+        const ok = validate(example);
+        assert.ok(
+          ok,
+          `${name}.$defs.${defName} 的 example[${index}] 不合法：${ajv.errorsText(validate.errors)}`,
+        );
+        checked += 1;
+      }
+    }
+  }
+  // 防这条测试空跑：改了 $defs 的示例位置也要被看见。
+  assert.ok(checked > 0, '没有任何 $defs example 被检查到');
+});
+
 test('反例：远端那套 10 态不许漏进 L0 的 ExecutionStatus', () => {
   const ajv = buildAjv();
   const validate = ajv.getSchema('https://dreammate.work/schemas/execution.schema.json');

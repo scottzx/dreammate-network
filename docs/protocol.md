@@ -403,7 +403,7 @@ npx -p ajv-cli@5 -p ajv-formats@2 ajv validate --spec=draft2020 -c ajv-formats \
 
 ## 12. 版本
 
-`PROTOCOL_VERSION = "0.6.0"`，与 `package.json` 同步。v0.x 期间 schema 仍可能破坏性变更，
+`PROTOCOL_VERSION = "0.7.0"`，与 `package.json` 同步。v0.x 期间 schema 仍可能破坏性变更，
 以设计册 06-实施路线图的 M1–M5 验收结果为准收敛。
 
 ## 13. Stage 0 协作词汇（v0.6.0）
@@ -461,14 +461,19 @@ v0.6.0 起，L0 除了六个核心对象，还多出三块**协作词汇**。它
 1acp 侧它落在**角色资产**上（`AssetLifecycle`：trial 可写、formal 快照不可变、
 只有 person 能晋升/回滚），dsh-superagent 侧它落在**委派授权**的档位上。
 
-**`mode` 在 `DelegationSpec` 里保持必填。** 它决定三件事：
+**`mode` 在 `DelegationSpec` 里是可选的**（0.7.0 起）。它决定三件事：
 
 - 这次的产出**能不能丢弃**；
 - **能不能跨档位复用同一个 `job_id`**；
 - **要不要冻结 `RevisionRef`**（正式档的产出要留痕、要能被验收）。
 
-这三件都是**调用方对调用方负责**的事，所以它必填——调用方必须自己说清楚
-这次委派算不算数。
+不声明或为 null 表示「**调用方没有档位概念**」——**不是 trial**。
+为什么不强制必填：L0 提供词汇，不替每一方决定「你必须有档位概念」。
+没有档位概念的调用方若被迫填一个，要么谎报 `trial`（产出可能被静默丢弃），
+要么谎报 `formal`（平白背上审校要求）——**两种谎报都比缺省更糟**。
+要强制必填的一方在自己的类型边界上强制即可（dsh-superagent 就在它的委派授权边界上强制）。
+它与 `DelegationMirror.lifecycle_mode`（同样可选可空）是对称的：读模型允许「没有档位」，
+写模型也得允许。
 
 **`checks` / `outputs` 是调用方声明的可选清单**，语义如下：
 
@@ -478,11 +483,18 @@ v0.6.0 起，L0 除了六个核心对象，还多出三块**协作词汇**。它
   或映射进执行端的自检清单 / 结果契约。这不是 L0 管的实现细节，但语义必须一致：
   清单的意思由调用方声明，执行端要么照办、要么明确不接，**不许假装收下了**。
 
-> 1acp 侧建议未来给 `execution_submit` 加一个可选的 `lifecycleMode` 校验口：
-> 当调用方传 `formal` 而远端角色仍处在 `trial`（未加不可变锁）时，执行端应当
-> fail-closed 提醒，而不是静默用 trial 角色去跑正式单。
-> 这是 **1acp 侧的实现选择**，L0 不强制；但若加，请用 L0 的 `LifecycleMode`
-> 词汇（`trial` / `formal`），别再写第三份。
+> 在 `1acp` 侧，检查项的实际落点是**角色包**（`checklist.json` + `checks/l1-gate.mjs`
+> + `QA.md`）在 `openTicket()` 时注入 `Ticket.selfChecks`，再由 `applyChecks()` 验核；
+> 产物核验走 `resultContract` + `artifacts.json` 的 SHA-256 清单。
+> 注意别搞混：`ticket.proposals` 里 `kind: 'check'` 的是**提议新增/修订角色检查规则**
+> 的演化提议，**不是**单次任务的检查清单。
+
+> 1acp 侧已采纳给 `execution_submit` 加一个可选 `input.lifecycleMode` 校验口
+> （与 `input.roleId` 同层，不加顶层参数）：当调用方传 `formal` 而目标角色资产仍处于
+> `trial` 时 fail-closed 拒绝，并通过 `projectDelegationMirror({ lifecycleMode })`
+> 直出到 `DelegationMirror.lifecycle_mode`。
+> 类型直接复用 L0 的 `LifecycleMode`，不造第三份。
+> 这是 **1acp 侧的实现选择**，L0 不强制。
 
 ⚠️ 顺带一个同名不同义的坑：1acp `resultContract` 里那个 `deliveryMode` 是
 **产物怎么落地**（`artifacts` / `workspace_git` / `workspace_files` / `none`），

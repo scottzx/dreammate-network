@@ -13,7 +13,7 @@
  * 协议版本，与本包的 package.json 版本保持一致——两个版本号会让人永远猜不准
  * 该看哪个。服务在 `manifest.metadata.protocol_version` 里报告它遵循的版本。
  */
-export const PROTOCOL_VERSION = "0.6.0";
+export const PROTOCOL_VERSION = "0.7.0";
 
 /* ------------------------------------------------------------------ *
  * URI
@@ -507,13 +507,21 @@ export type ProcessRequestOutcome =
  * ------------------------------------------------------------------ */
 
 /**
- * 一次委派的规格：交给谁、以什么模式、要检查什么、产出什么。
+ * 一次委派的规格：交给谁、产出算不算数、要检查什么、产出什么。
  *
  * 描述「怎么委派」，**不要**把它塞进 Execution 的字段里——那正是
  * `task_id` 事件的同款重演。
+ *
+ * 字段全是可选的：规格描述的是「请求方怎么说这次委派」，
+ * L0 不强制每一方都有每个概念。
+ *
+ * - `mode` 不声明或为 null = **调用方没有档位概念**（不是 trial）。
+ *   要强制必填的一方在自己的类型边界上强制。
+ * - `checks` / `outputs` 是调用方声明的清单；执行端没有同名结构化参数时，
+ *   由调用方适配器透传进执行 prompt，或映射进执行端的自检清单 / 结果契约。
  */
 export interface DelegationSpec {
-  mode: LifecycleMode;
+  mode?: LifecycleMode | null;
   target_id?: string | null;
   role_id?: string | null;
   checks?: string[] | null;
