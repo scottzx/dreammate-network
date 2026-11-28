@@ -4,7 +4,8 @@
  *   1. schema 与 typescript/types.ts 漂移 —— protocol.md 要求两边同步，靠人记不住；
  *   2. 三条硬规则被无意破坏 —— 比如有人"顺手"把 task_id 加回 Execution。
  *
- * 完整的 JSON Schema 校验交给消费方（命令见 docs/protocol.md §9），这里不引 ajv。
+ * 这里的 example 只检查「必填字段齐不齐」，**不验证它是否真能通过自己的 schema**——
+ * 那一层由同目录的 schemas.validate.test.js 用真正的 draft 2020-12 校验器兜住。
  */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

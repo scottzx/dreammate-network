@@ -8,6 +8,20 @@
 
 ## 未发布（Unreleased）
 
+### 本仓自己校验自己的 example（补一个被证实的门禁漏洞）
+
+实测发现：`test/schemas.test.js` 只检查 example 的必填字段齐不齐，**不验证它是否真能
+通过自己的 schema**——把 `governance` 的 `example[0].kind` 改成枚举外的 `'robot'`，
+本仓测试仍然 17/17 全绿。而 example 是随包发布、且被 README 明确当作冒烟用例的，
+一个非法 example 会一路飘到三个仓的冒烟测试里。
+
+- 新增 `test/schemas.validate.test.js`：用真正的 draft 2020-12 校验器（ajv + ajv-formats）
+  验证每个 schema 能编译（跨文件 `$ref` 能解析）、每个 example 真的合法，
+  并钉住几条必须被拒的反例（远端 10 态不许漏进 `ExecutionStatus`、
+  镜像的 `status` 必须复用 L0 枚举、未知 `ActorKind` 被拒、可空字段真能收 null）
+- `ajv` / `ajv-formats` 只是 **devDependency**：发布出去的包运行时依然零依赖
+- `npm test` 现在跑两个文件：漂移探测 + 真实校验
+
 ### 协议正文补两条消费方实际问出来的语义（不改 schema，不改类型）
 
 - **`correlation: {}` 与「没有这个键」等价**：`MessageCorrelation` 的字段全部可选，

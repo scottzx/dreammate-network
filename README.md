@@ -101,7 +101,9 @@ npx -p ajv-cli@5 -p ajv-formats@2 ajv validate --spec=draft2020 -c ajv-formats \
   -s schemas/node.schema.json -r schemas/service.schema.json -d your-manifest.json
 ```
 
-每个 schema 自带 `examples`，可以直接抽出来当冒烟用例跑。
+每个 schema 自带 `examples`，可以直接抽出来当冒烟用例跑——而且这些 example 是**被校验过的**：
+本仓的 `npm test` 会用真正的 draft 2020-12 校验器（ajv，仅 devDependency）验证每个 example
+都能通过自己的 schema，并检查跨文件 `$ref` 能解析。示例不是"示意"，是能跑的冒烟用例。
 
 ## 不能破的规则
 
