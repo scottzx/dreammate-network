@@ -28,6 +28,30 @@
 窗口期间网关仍是旧代码，不会发 `sandboxMode`，现有联调路径照常可用。
 **唯一的纪律：别单独升网关。**
 
+### 「重启」其实是三步（2026-11-29 预检结论）
+
+**光重启不够**——磁盘上的安装都还没有那段新代码。窗口当天的完整步骤：
+
+| # | 步骤 | 谁负责 | 依据 |
+|---|---|---|---|
+| 1 | 构建/发布**含 `sandboxMode` 白名单**的 `@1agents/acp-service` | 1acp | 该白名单目前只存在于 `agent-workflow` 仓库 main（`packages/service/src/a2a/executor.ts`，且 `sandboxMode` 只允许 `"read-only"`，其他值 fail-closed） |
+| 2 | 部署到**桌面 profile**（`~/.dsh/profiles/desktop`） | 1acp | 桌面上现装的是 1.1.4，白名单是旧 10 键 |
+| 3 | **重启 DSH 桌面** | 用户 | 加载新插件 |
+| 4 | 升级 **a2a-gateway 运行时**（`~/.local/share/1agents/a2a-gateway/current`） | 1acp | 现装 1.1.4，同样是旧 10 键 |
+| 5 | Stage 2 实机联调 | 三方 | |
+
+预检时的现场事实（窗口前请复核，可能已变）：
+
+| 位置 | 版本 | 有 `sandboxMode` 白名单 |
+|---|---|---|
+| `~/.dsh/profiles/desktop/node_modules/@1agents/acp-service` | 1.1.4 | ❌ |
+| `~/.dsh/profiles/web/node_modules/@1agents/acp-service` | 1.1.1 | ❌ |
+| `~/.local/share/1agents/a2a-gateway/current/...`（本地 tarball 部署） | 1.1.4 | ❌ |
+| npm 上 `@1agents/acp-service` 最新发布版 | 1.1.1 | ❌ |
+
+> 建议新版本走 npm 正式发布而不是只做本地 tarball 部署——
+> 否则「桌面 profile 升级」只在某一台机器上成立，别人复现不了。
+
 ### 现实约束
 
 重启 DSH 桌面会中断这台机器上的 DSH 桌面进程（`:3466` 与 GUI），
