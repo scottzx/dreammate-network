@@ -62,7 +62,15 @@
           },
           "parameters": {
             "type": "object",
-            "description": "入参 JSON Schema 定义（必须是 object 结构）。v0.9.0 起必填：无参方法显式声明空 object schema {\"type\":\"object\",\"properties\":{},\"additionalProperties\":false}。"
+            "description": "入参 JSON Schema 定义（必须是 object 结构）。v0.10.0 起要求带 type:\"object\"——node agent 的报备校验一直这么要求，schema 此前只是没写出来。",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "const": "object"
+              }
+            }
           },
           "returns": {
             "type": "object",
