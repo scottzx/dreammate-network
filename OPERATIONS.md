@@ -3,6 +3,32 @@
 本文件是三仓协同的**操作层约定**，不是协议词汇，所以不放进 `files`、不随包发布。
 协议词汇在 `schemas/` 与 `typescript/types.ts`，操作约定在这里。
 
+## 下一次迭代：manifest 驱动（① → ② → ③，顺序不可反）
+
+| | 做什么 | Owner | 依赖 |
+|---|---|---|---|
+| ① | `dreammate-node` 的 `POST /services` 上限放宽（64 KiB → 512 KiB/1 MiB）+ 超限回 **413**（不再静默断连）+ 客户端区分「agent 未运行」与「报备体过大」 | dreammate-node 仓维护方 | 无 |
+| ② | `a2a-gateway` 的 70 个方法**自动**回到 `:36908/manifest`（① 一生效即发生）+ 在 `:36814` 暴露只读 `GET /manifest` 并为核心 RPC 补 `returns` | 1acp | ① |
+| ③ | `dsh-superagent` 升 `^0.9.0`，`HttpCoachGateway` 改 manifest 驱动，**契约校验前移到客户端** | dsh-superagent | ② |
+
+**关键事实（2026-11-29 核实）**：
+
+- 跑在 `:36908` 的 node agent 是**全局 npm 安装的 0.17.0**
+  （`/opt/homebrew/lib/node_modules/@1agents/dreammate-node`），**落后 npm 最新 0.22.4 五个 minor**，
+  由 launchd 托管（`work.dreammate.node`，`KeepAlive: true`）。
+  ⇒ ① 不是「改完源码就生效」，要 **发布 → `npm i -g` → `launchctl kickstart -k gui/502/work.dreammate.node`**。
+  建议**版本跳跃与代码改动拆成两次部署**，出问题时能分得清是哪一个。
+- ① 的上限要**一次给够**：②b 补完 `returns` 后报备体约 140 KiB。
+- ②a 是**自动**的：网关每 15s 重报一次（`gateway.ts:3466`），不用手工注册。
+
+**L0 侧验证闸口**（每次都亲自核，不听转述）：
+
+| 节点 | 核什么 |
+|---|---|
+| ① 后 | >64 KiB 报备体得到 413 而非断连；`:36908/manifest` 的 23 个服务一个不少 |
+| ② 后 | 网关在 manifest 里 + 70 个方法 + `parameters` 与实现一致 |
+| ③ 后 | 线上载荷仍能通过**已发布 L0 0.9.0** 的 `delegation.schema.json` 校验；枚举值一一对得上 |
+
 ## Stage 2 切换窗口
 
 ### 2026-11-29：切换已完成并通过 L0 侧验收
