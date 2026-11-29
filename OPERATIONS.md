@@ -52,6 +52,29 @@
 > 建议新版本走 npm 正式发布而不是只做本地 tarball 部署——
 > 否则「桌面 profile 升级」只在某一台机器上成立，别人复现不了。
 
+### 回滚快照（窗口开启前已备好）
+
+```
+~/.local/share/1agents/a2a-gateway/profile-backups/pre-window-snapshot-20261129-092504/
+├── desktop-acp-service-1.1.4/          ← 桌面 profile 的回滚目标
+└── gateway-runtime-acp-service-1.1.4/   ← gateway 运行时的回滚目标
+```
+
+**为什么必须先做**：gateway 运行时原来依赖的旧 tarball
+（`test/.deploy-TmPmgW/release/1agents-acp-service-1.1.4.tgz`）已被清理，
+「升上去再退回来」本来是退不回来的。回滚 = 对应目录 `cp -a` 回原位 + 重启对应进程。
+
+### 窗口的验证闸口
+
+第 2 步（部署新包到桌面 profile）之后、第 3 步（重启桌面）之前，先确认：
+
+```bash
+grep -c sandboxMode ~/.dsh/profiles/desktop/node_modules/@1agents/acp-service/dist/src/a2a/executor.js
+```
+
+命中数必须 ≥ 1（`metadata.1agents` 白名单里要有 `sandboxMode`）。
+这一道不过，第 3 步就没有意义——重启了加载的还是旧白名单。
+
 ### 现实约束
 
 重启 DSH 桌面会中断这台机器上的 DSH 桌面进程（`:3466` 与 GUI），
