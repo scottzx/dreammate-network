@@ -228,8 +228,8 @@ L4 ─→ L3 ─→ L2 / L1 ─→ L0
 
 ```
 bump 版本号(PR 评审) → 合进 main → npm run release
-                                             ├─ 打并推 v0.7.0 tag
-                                             └─ CI 自动 npm publish 0.7.0
+                                             ├─ 打并推 vX.Y.Z tag
+                                             └─ CI 自动 npm publish X.Y.Z
 ```
 
 ```bash

@@ -264,6 +264,31 @@ test('exports 的 ESM 与 CJS 入口都要声明', () => {
   }
 });
 
+test('文档里的版本号不许和包版本漂', () => {
+  // 这类漂移真的发生过：protocol.md 标题还写着 0.6.0、§16 自检片段里写死 '0.6.0'
+  // （而包已经是 0.8.1）——消费方照抄片段会直接红。
+  const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+  const protocol = fs.readFileSync(path.join(root, 'docs', 'protocol.md'), 'utf8');
+  const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
+
+  assert.ok(
+    protocol.startsWith(`# DreamMate Network Protocol v${pkg.version}`),
+    `protocol.md 标题的版本号要与 package.json（${pkg.version}）一致`,
+  );
+  assert.ok(
+    readme.includes(`版本 **${pkg.version}**`),
+    `README 头部声明的版本号要与 package.json（${pkg.version}）一致`,
+  );
+
+  // §16 的自检片段里写死的版本号断言
+  const snippet = protocol.slice(protocol.indexOf('## 16.'));
+  const pinned = [...snippet.matchAll(/installed\.version === '([^']+)'/g)].map((m) => m[1]);
+  assert.ok(pinned.length > 0, '§16 片段里应有一处写死的版本号断言');
+  for (const version of pinned) {
+    assert.equal(version, pkg.version, `§16 片段写死的版本号 ${version} 与 package.json（${pkg.version}）不一致`);
+  }
+});
+
 test('Node Manifest 的必填字段与 types.ts 一致', () => {
   const required = readSchema('node').required;
   const body = types.slice(types.indexOf('export interface NodeManifest'));

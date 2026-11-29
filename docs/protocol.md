@@ -1,4 +1,4 @@
-# DreamMate Network Protocol v0.6.0
+# DreamMate Network Protocol v0.8.1
 
 > L0 协议层。**零依赖，不含业务逻辑。**
 > 设计依据：1agents 工作区的 `docs/architecture/dreammate-network/`（10 篇设计册，不随本包发布）
@@ -695,8 +695,13 @@ const pkgPath = require.resolve('@1agents/dreammate-network/package.json');
 const installed = JSON.parse(await readFile(pkgPath, 'utf8')) as { version: string };
 
 // 1. 装到的必须就是发布出去的版本（不能是 file:/link 的本地副本）
+//    注意别把版本号写死成某个字面量——L0 一发版你这份自检就红了。
+//    要钉住具体版本，就跟你 package.json 里声明的依赖范围比对。
 assert.equal(installed.version, PROTOCOL_VERSION, 'must resolve the published L0, never a file: link');
-assert.equal(installed.version, '0.6.0');
+assert.ok(
+  installed.version === '0.8.1',
+  `本仓当前消费的是 0.8.1，实际装到 ${installed.version}——升 L0 时记得同步这里`,
+);
 
 // 2. 委派镜像：远端 id 叫 a2a_task_id，镜像里没有 task_id
 const delegation = JSON.parse(await readFile(
@@ -719,10 +724,27 @@ assert.deepEqual(governance.$defs.governanceProposalKind.enum,
   ['eval_change', 'permission_escalation', 'promote_formal']);
 ```
 
+**更稳的钉法（v0.8.0 起）**：直接拿 L0 导出的运行时元组来比，
+不用在自检里写死字面量——L0 加成员时你的自检自动跟着变：
+
+```ts
+import { EXECUTION_STATUSES, GOVERNANCE_PROPOSAL_KINDS, SESSION_DELIVERY_MODES }
+  from '@1agents/dreammate-network';
+
+assert.deepEqual([...execution.properties.status.enum], [...EXECUTION_STATUSES]);
+assert.deepEqual([...governance.$defs.governanceProposalKind.enum], [...GOVERNANCE_PROPOSAL_KINDS]);
+// 你的运行时校验器也用同一份元组，不必再抄一遍
+const messageSchema = z.object({ mode: z.enum(SESSION_DELIVERY_MODES).optional() });
+```
+
 三条纪律配套：
 
-- **版本要对得上**：npm 的 `^0.5.0` **不含** 0.6.0（0.x 的 caret 是 minor 锁），
-  用新词汇必须显式升到 `^0.6.0`。
+- **版本要对得上**：0.x 的 caret 是 minor 锁——`^0.6.0` **不含** 0.7.0 / 0.8.x，
+  `^0.7.0` **不含** 0.8.x。要用新版本必须显式升到当前版本 `^0.8.1`。
 - **未知枚举成员要有 default 分支**：0.x 允许枚举新增成员，消费方不许把未知成员当错误。
 - **别把 L0 的字段喂给宽松 schema 就当过了**：L0 的 schema 不设
   `additionalProperties: false`，多塞字段 ajv 会放行，**真正的把关是 TypeScript 类型**。
+
+> 片段里那行写死版本号的断言，是**故意留的**：它逼消费方在升 L0 时显式改一次，
+> 而不是默默跟着漂。嫌烦就删掉那行——第一行 `installed.version === PROTOCOL_VERSION`
+> 已经保证了"装到的是发布版而不是 file:/link 的本地副本"。
