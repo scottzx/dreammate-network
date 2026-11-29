@@ -3,7 +3,23 @@
 本文件是三仓协同的**操作层约定**，不是协议词汇，所以不放进 `files`、不随包发布。
 协议词汇在 `schemas/` 与 `typescript/types.ts`，操作约定在这里。
 
-## Stage 2 联调切换窗口
+## Stage 2 切换窗口
+
+### 2026-11-29：切换已完成并通过 L0 侧验收
+
+第 1~4 步全部完成（1acp 构建部署 → 桌面 profile 落盘 → 用户重启 DSH 桌面 →
+重载 a2a-gateway），L0 侧独立复验：
+
+- **线上载荷通过已发布 L0 0.8.1 的 `delegation.schema.json` 校验**（ajv draft 2020-12，
+  schema 取自 npm 上装下来的包）：14 字段、`a2a_task_id` 在、`task_id` 不在、
+  全 snake_case、`status` 取自 L0 六态、可空字段为显式 null ✓
+- **零回归**：不传 `includeDelegationMirror` 时返回里完全不含该字段 ✓
+- **依赖隔离有效**：gateway 运行时顶层 L0 = 0.8.1（acp-service 解析）、
+  `dreammate-node` 嵌套 L0 = 0.5.0（不受影响）✓
+- `/health` 全绿：333 条投递全部 accepted，pending/dispatching/retrying/unknown/rejected 全 0，
+  taskSlot 0/8 ✓
+
+**Stage 0（定词汇）→ Stage 2（真实链路消费）的契约闭环完成。**
 
 ### 三阶段（顺序不能乱）
 
