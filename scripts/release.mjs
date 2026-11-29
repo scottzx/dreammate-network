@@ -186,21 +186,22 @@ async function waitForPublish(tag, timeoutMs = 15 * 60 * 1000) {
   step(`等 CI 发布 ${tag}`);
 
   const deadline = Date.now() + timeoutMs;
-  let run = null;
+  // 注意：别用 run 当局部变量名——它会遮住下面的 run() 工具函数（栽过）。
+  let workflowRun = null;
   while (Date.now() < deadline) {
-    run = findPublishRun(tag);
-    if (run) break;
+    workflowRun = findPublishRun(tag);
+    if (workflowRun) break;
     sleep(8000);
   }
-  if (!run) {
+  if (!workflowRun) {
     console.log(`  ! 没找到 ${tag} 的 publish run，可能是 Actions 未启用或 workflow 名不同`);
     console.log(`    去 Actions 页面确认：https://github.com/scottzx/${NAME.replace('@1agents/', '')}/actions`);
     return false;
   }
-  ok(`run #${run.databaseId}（${run.status}）`);
+  ok(`run #${workflowRun.databaseId}（${workflowRun.status}）`);
 
   while (Date.now() < deadline) {
-    const view = run('gh', ['run', 'view', String(run.databaseId), '--json', 'status,conclusion']);
+    const view = run('gh', ['run', 'view', String(workflowRun.databaseId), '--json', 'status,conclusion']);
     if (view.ok) {
       const state = JSON.parse(view.stdout);
       if (state.status === 'completed') {
@@ -208,7 +209,7 @@ async function waitForPublish(tag, timeoutMs = 15 * 60 * 1000) {
           ok(`CI 发布成功`);
           return true;
         }
-        die(`CI 发布失败（conclusion=${state.conclusion}）`, `看日志：gh run view ${run.databaseId} --log-failed`);
+        die(`CI 发布失败（conclusion=${state.conclusion}）`, `看日志：gh run view ${workflowRun.databaseId} --log-failed`);
       }
     }
     sleep(10000);
