@@ -6,7 +6,7 @@
 版本号两处必须同步：`package.json.version` 与 `typescript/types.ts` 的
 `PROTOCOL_VERSION`（`test/schemas.test.js` 会钉住这一点）。
 
-## 0.8.1（未发布）
+## 0.8.1
 
 ### 修一个从 0.5.0 起就存在、到 0.8.0 才致命的打包缺陷
 
