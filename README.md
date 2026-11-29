@@ -1,7 +1,7 @@
 # dreammate-network
 
 > DreamMate Network 的 **L0 协议包**：schema + TypeScript 类型，零运行时依赖，**不含业务逻辑**。
-> 版本 **0.8.0**（未发布）｜ npm 上最新：**0.7.0** ｜ 包名：`@1agents/dreammate-network`
+> 版本 **0.8.1**（未发布）｜ npm 上最新：**0.8.0** ｜ 包名：`@1agents/dreammate-network`
 >
 > 这不是 Agent Network，是 Capability Network —— 让设备和软件向智能体公开自己的能力。
 > **登记、发现、执行调用** 由 `@1agents/dreammate-node` 承担；本包只提供共用词汇。
@@ -248,7 +248,7 @@ typecheck / test 不过、该版本已经发过、tag 已存在。
 
 ## 版本
 
-`PROTOCOL_VERSION = "0.8.0"`，与 `package.json` 同步。v0.x 期间 schema 仍可能破坏性变更，以设计册 06-实施路线图的 M1–M5 验收结果为准收敛。
+`PROTOCOL_VERSION = "0.8.1"`，与 `package.json` 同步。v0.x 期间 schema 仍可能破坏性变更，以设计册 06-实施路线图的 M1–M5 验收结果为准收敛。
 
 v0.6.0 是**纯增量**：既有 schema 的字段与语义一律未改，只加了三块协作词汇，
 以及 `ExecutionStatus` 的一个新成员 `canceled`。变更明细见 [CHANGELOG.md](CHANGELOG.md)，

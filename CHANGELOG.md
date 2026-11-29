@@ -6,7 +6,36 @@
 版本号两处必须同步：`package.json.version` 与 `typescript/types.ts` 的
 `PROTOCOL_VERSION`（`test/schemas.test.js` 会钉住这一点）。
 
-## 0.8.0（未发布）
+## 0.8.1（未发布）
+
+### 修一个从 0.5.0 起就存在、到 0.8.0 才致命的打包缺陷
+
+**症状**：CJS 消费方 `require('@1agents/dreammate-network')` 直接失败：
+
+```
+Error [ERR_PACKAGE_PATH_NOT_EXPORTED]: No "exports" main defined in .../package.json
+```
+
+**根因**：`exports` 映射从 0.5.0 起就只有 `types` / `import`，**没有 `require` 条件**。
+0.7.0 之前消费方基本只用 `import type`，没人 require 过这个包，所以缺陷一直潜伏；
+0.8.0 把运行时元组变成消费方真正要用的东西，它才从「没人碰」变成「拦路虎」——
+而消费方的前端是 CJS。
+
+**修法**：
+
+- `exports['.']` 补 `require` 条件，指向同一个 ESM 产物
+  （Node ≥22.12 的 `require(esm)` 可直接加载它）
+- `engines.node` 从 `>=22.5` 提到 `>=22.12`（`require(esm)` 从该版本起默认开启）
+- 新增门禁：`exports['.']` 必须同时声明 `types` / `import` / `require`，
+  且产物存在时三个入口指向的文件都要真的在
+
+**验证**：装进干净项目后，CJS `require` 与 ESM `import` 两条路都通；
+变异测试确认去掉 `require` 条件会被门禁抓住。
+
+**CI 调整**：`ci.yml` 与 `publish.yml` 把 `build` 提到 `test` 之前——
+测试里那条「exports 指向的产物真的存在」要 dist 在场才查得着。
+
+## 0.8.0
 
 ### L0 直接导出运行时枚举元组（两仓一致通过）
 
