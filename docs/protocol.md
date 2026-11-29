@@ -439,6 +439,31 @@ v0.6.0 起，L0 除了六个核心对象，还多出三块**协作词汇**。它
 > 把它钉住**——比如 `['queue', 'steer'] as const satisfies readonly SessionDeliveryMode[]`。
 > 写错了编译就红；不钉住的话，L0 将来加了一个成员，消费方那份会静默漂移。
 
+### 治理词汇的落点：三个分类词都已有机器强制的对应物
+
+L0 只定义分类词与语义，不实现裁决流程。但这三个词在 `1acp` 侧都**已经落地成机器强制的
+规则**（2026-11 核对 `origin/main` 实读源码）：
+
+| L0 `GovernanceProposalKind` | 1acp 侧的对应物 | 强制方式 |
+|---|---|---|
+| `eval_change` | `l1-gate.mjs` 的 `evals_immutable` 检查 + `--allow-eval-change` | 默认 fail-closed（`evals/` 不可变）；**只有人**接受 `eval_change` 提案才可放行 |
+| `promote_formal` | `roles/asset-lifecycle.ts` 的 promote / rollback | 非 `person` 行动者直接拒绝，错误信息点名「must raise a promote_formal proposal」 |
+| `permission_escalation` | `execution/ticket.ts` 的双钥匙提案 + runtime 的 permission policy / prompt | 提案必填 `evidence`，逐条人工裁决 |
+
+三者共同的强制规则：**治理类提案必须带非空 `evidence`，且只能由人逐条裁决**
+（1acp 用 `superRefine` 实现）。L0 侧只认这三个词与这条语义，
+留证格式、裁决界面、谁有权裁决，都留在各自仓。
+
+1acp 的分类词常量是**从 L0 类型派生**的，不是自己抄一份：
+
+```ts
+export const GOVERNANCE_PROPOSAL_KINDS: readonly L0GovernanceProposalKind[] =
+  ['eval_change', 'permission_escalation', 'promote_formal'];
+```
+
+> 这张表是**核实过的落地清单**，不是设想。新增治理类提案时，先问「它属于这三个里的哪个」；
+> 三个之外的新类别需要两仓都认，才进 L0。
+
 ### 委派规格怎么落到执行单
 
 `DelegationSpec` 是**请求侧**的词汇：它描述「这次委派是什么」。

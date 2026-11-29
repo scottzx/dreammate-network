@@ -6,6 +6,20 @@
 版本号两处必须同步：`package.json.version` 与 `typescript/types.ts` 的
 `PROTOCOL_VERSION`（`test/schemas.test.js` 会钉住这一点）。
 
+## 未发布（Unreleased）
+
+### 治理词汇的落地清单（核实过，不是设想）
+
+L0 的 `GovernanceProposalKind` 三个分类词，在 `1acp` 侧都已有**机器强制**的对应物
+（核对 `origin/main` 实读源码后写入 protocol.md §13）：
+
+- `eval_change` → `l1-gate.mjs` 的 `evals_immutable` + `--allow-eval-change`（默认 fail-closed）
+- `promote_formal` → `asset-lifecycle.ts` 的 promote/rollback（非 person 直接拒绝）
+- `permission_escalation` → ticket 双钥匙提案 + runtime permission policy
+
+三者共同的强制规则：治理类提案必须带非空 `evidence`，只能由人逐条裁决。
+1acp 的分类词常量从 L0 类型派生，不是自己抄一份。
+
 ## 0.7.0
 
 ### 唯一的 schema 变更：`DelegationSpec.mode` 改为可选可空
