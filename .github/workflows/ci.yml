@@ -16,5 +16,6 @@ jobs:
           node-version: '22'
       - run: npm ci
       - run: npm run typecheck
-      - run: npm test
+      # 先构建再测：测试里有一条要检查 exports 指向的产物真的存在
       - run: npm run build
+      - run: npm test

@@ -403,7 +403,7 @@ npx -p ajv-cli@5 -p ajv-formats@2 ajv validate --spec=draft2020 -c ajv-formats \
 
 ## 12. 版本
 
-`PROTOCOL_VERSION = "0.8.0"`，与 `package.json` 同步。v0.x 期间 schema 仍可能破坏性变更，
+`PROTOCOL_VERSION = "0.8.1"`，与 `package.json` 同步。v0.x 期间 schema 仍可能破坏性变更，
 以设计册 06-实施路线图的 M1–M5 验收结果为准收敛。
 
 ## 13. Stage 0 协作词汇（v0.6.0）

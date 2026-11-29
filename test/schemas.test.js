@@ -244,6 +244,26 @@ test('types.ts 里没有「没被 schema 钉住」的运行时元组', () => {
   assert.ok(declared.length > 0, 'types.ts 里一个运行时元组都没有');
 });
 
+test('exports 的 ESM 与 CJS 入口都要声明', () => {
+  // 缺 require 条件时，CJS 消费方 require('@1agents/dreammate-network') 会直接撞
+  // ERR_PACKAGE_PATH_NOT_EXPORTED —— 这个缺陷从 0.5.0 的 exports 映射起就存在，
+  // 只是 0.8.0 把运行时元组变成消费方真正要用的东西，它才从"没人碰"变成"拦路虎"。
+  const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+  const main = pkg.exports['.'];
+  for (const condition of ['types', 'import', 'require']) {
+    assert.ok(main[condition], `exports['.'] 缺 ${condition} 条件`);
+  }
+  // 产物存在时（构建之后），三个入口指向的文件都要真的在。
+  if (fs.existsSync(path.join(root, 'dist'))) {
+    for (const condition of ['types', 'import', 'require']) {
+      assert.ok(
+        fs.existsSync(path.join(root, main[condition])),
+        `exports['.'].${condition} 指向的文件不存在：${main[condition]}`,
+      );
+    }
+  }
+});
+
 test('Node Manifest 的必填字段与 types.ts 一致', () => {
   const required = readSchema('node').required;
   const body = types.slice(types.indexOf('export interface NodeManifest'));
