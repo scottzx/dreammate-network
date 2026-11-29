@@ -34,6 +34,18 @@
 **验收闸口**：`node scripts/check-registration.mjs`（在 dreammate-network 仓，不进 npm 包）
 ——修复前第 2 项红（`ECONNRESET`），修复后**四项全绿、exit=0**。
 
+### 网关的错误约定（2026-11-29 实探核实，写下来免得再踩）
+
+`a2a-gateway` 的 `POST /invoke` **方法失败一律是 HTTP 400 + `{ error: string }`**：
+
+- 参数不合法（zod 解析失败）→ **400**
+- 业务失败（方法内部 `throw`，如「这个任务还没有任务单」）→ **400**
+- 成功结果里带**领域 `error` 字段**（如 `execution_get` 返回某次 attempt 的错误信息）→ **200**
+
+⇒ **`returns` 只描述成功形状是对的**：失败根本不进 200。
+⇒ 但 manifest 里**没有任何地方说明失败形状**——消费方只能靠试错知道。
+建议服务方写进自己服务的 `description` 或 `metadata`（L0 不强收）。
+
 | | 做什么 | Owner | 依赖 |
 |---|---|---|---|
 | ① | `dreammate-node` 的 `POST /services` 上限放宽（64 KiB → 512 KiB/1 MiB）+ 超限回 **413**（不再静默断连）+ 客户端区分「agent 未运行」与「报备体过大」 | dreammate-node 仓维护方 | 无 |
