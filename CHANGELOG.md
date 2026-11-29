@@ -6,6 +6,32 @@
 版本号两处必须同步：`package.json.version` 与 `typescript/types.ts` 的
 `PROTOCOL_VERSION`（`test/schemas.test.js` 会钉住这一点）。
 
+## 未发布（0.9.0 之后的文档补充）
+
+### §6 的契约要素表补上 `returns`（两仓一致选定项 B）
+
+`MethodDescriptor.returns` **不变必填**（v0.9.0 只把 `parameters` 收紧为必填），
+但它是**跨仓响应契约的标准字段**，推荐写成 JSON Schema——写进 §6 的四要素表：
+
+| 要素 | 回答什么 |
+|---|---|
+| `description` | 这个方法做什么 |
+| `parameters` | 入参长什么样（完整 JSON Schema，**v0.9.0 起必填**） |
+| `returns` | 返回长什么样（推荐 JSON Schema：顶层形状、字段大小写、外包信封） |
+| `access[]` | 怎么调到它 |
+
+**为什么现在不收紧 `returns`**（取舍依据来自现网实测）：
+
+- `parameters` 现网 **342/342** 已有 → 收紧零阻力
+- `returns` 现网仅 **197/342（57.6%）**，`a2a-gateway` 是 **0/70** →
+  硬收紧只会逼出一堆空洞的 `{"type":"object"}` stub，稀释 schema 可信度
+- 报备体会直接翻倍（~70 KiB → ~140 KiB+），在 `dreammate-node` 放宽上限之前
+  等于主动去撞那堵暗墙
+
+**推进路径**：1acp 在补 `:36814/manifest` 时优先为核心跨仓 RPC
+（`execution_*` / `session_message_send` / `ticket_*`）补真实 `returns` JSON Schema；
+等全网实测普及度逼近 100%，再按实测数据讨论是否收紧必填。
+
 ## 0.9.0
 
 ### `MethodDescriptor.parameters` 变必填（收紧 required）
