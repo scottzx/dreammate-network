@@ -6,6 +6,41 @@
 版本号两处必须同步：`package.json.version` 与 `typescript/types.ts` 的
 `PROTOCOL_VERSION`（`test/schemas.test.js` 会钉住这一点）。
 
+## 0.10.0（未发布）
+
+### `parameters` 必须是 `type: "object"` 的 JSON Schema（收紧）
+
+**改了什么**：
+
+- `schemas/service.schema.json`：`Service.methods` 每项的 `parameters`
+  现在**要求** `type: "object"`（`required: ["type"]` + `properties.type: { const: "object" }`）
+- `typescript/types.ts`：`MethodDescriptor.parameters` 的 `type` 从可选变必填，
+  并去掉了 `| Record<string, unknown>` 那条"什么都能塞"的旁路
+
+**为什么**：node agent 的报备校验**一直**要求
+`desc.parameters.type === 'object'`（`dreammate-node/src/server.ts` 的 `validate()`，
+从 0.17.0 起如此），而它自己的 `MethodDescriptor` 类型**就是从 L0 import 的**
+（`dreammate-node/src/registry.ts:19`）。
+
+⇒ **L0 此前既没在 schema 里写这条、也没在类型里写这条**，
+于是会出现「**TypeScript 说行、运行时说不行**」：
+照 L0 写出来的服务能过 schema 校验，却在报备时被 node agent 打回，
+错误消息还是一句不好读的 `parameters must be an object schema with type: "object"`。
+
+**实测依据**：
+
+- 现网 node agent 的 manifest 里 **342/342** 个方法都带 `parameters.type === "object"`
+  —— 实践中零阻力
+- L0 0.9.0 的 schema 实测**放行** `parameters: {}` 与 `parameters: {foo: 1}`，
+  而 node agent **两个都拒**——这就是那个洞
+
+**迁移**：把 `parameters` 写成带 `type: "object"` 的 JSON Schema。
+无参方法：`{"type":"object","properties":{},"additionalProperties":false}`。
+
+**测试**：新增 ajv 校验——`{}` / `{foo:1}` / `{type:"array"}` 必须被拒；
+`{type:"object"}` 与完整 JSON Schema 必须通过；额外标准关键字
+（`$schema` / `additionalProperties`）仍允许（变异测试确认门禁会红）。
+
 ## 未发布（0.9.0 之后的文档补充）
 
 ### §6 的契约要素表补上 `returns`（两仓一致选定项 B）

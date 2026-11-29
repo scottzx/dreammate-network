@@ -149,6 +149,40 @@ test('v0.9.0：方法必须带 parameters（不写参数 = 没告诉调用方怎
   );
 });
 
+test('v0.10.0：parameters 必须是 type:"object" 的 JSON Schema', () => {
+  // 背景：node agent 的报备校验（dreammate-node/src/server.ts 的 validate()）
+  // 一直要求 desc.parameters.type === 'object'，且它的 MethodDescriptor 类型
+  // 就是从 L0 import 的——所以 L0 此前既没在 schema 里写、也没在类型里写，
+  // 就会出现「TypeScript 说行、运行时说不行」。
+  const ajv = buildAjv();
+  const service = ajv.getSchema('https://dreammate.work/schemas/service.schema.json');
+  const base = { id: 'svc-x', kind: 'generic', version: '1.0.0' };
+  const withParams = (parameters) => ({ ...base, methods: { t: { description: 'x', parameters } } });
+
+  assert.ok(!service(withParams({})), 'parameters: {} 竟然通过了——node agent 会拒它');
+  assert.ok(!service(withParams({ foo: 1 })), 'parameters: {foo:1} 竟然通过了——node agent 会拒它');
+  assert.ok(!service(withParams({ type: 'array' })), 'parameters.type="array" 竟然通过了');
+  assert.ok(
+    service(withParams({ type: 'object' })),
+    '最简的 type:"object" 被拒了',
+  );
+  assert.ok(
+    service(withParams({ type: 'object', properties: { id: { type: 'string' } }, required: ['id'] })),
+    '完整的 JSON Schema 被拒了',
+  );
+  // 额外键仍允许（$schema / additionalProperties 等标准 JSON Schema 关键字）
+  assert.ok(
+    service(withParams({
+      type: 'object',
+      properties: {},
+      required: [],
+      additionalProperties: false,
+      $schema: 'https://json-schema.org/draft/2020-12/schema',
+    })),
+    '带标准 JSON Schema 关键字的 parameters 被拒了',
+  );
+});
+
 test('可选可空的字段必须真能收 null（数据库行里带的是显式 null）', () => {
   const ajv = buildAjv();
   const delegation = ajv.getSchema('https://dreammate.work/schemas/delegation.schema.json');

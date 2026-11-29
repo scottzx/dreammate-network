@@ -18,7 +18,7 @@
  * 协议版本，与本包的 package.json 版本保持一致——两个版本号会让人永远猜不准
  * 该看哪个。服务在 `manifest.metadata.protocol_version` 里报告它遵循的版本。
  */
-export const PROTOCOL_VERSION = "0.9.0";
+export const PROTOCOL_VERSION = "0.10.0";
 
 /* ------------------------------------------------------------------ *
  * URI
@@ -177,11 +177,16 @@ export interface MethodDescriptor {
    * `{"type":"object","properties":{},"additionalProperties":false}`。
    */
   parameters: {
-    type?: 'object';
+    /**
+     * v0.10.0 起必填且必须是 `type: "object"` 的 JSON Schema——
+     * node agent 的报备校验一直这么要求，类型此前却没写出来，
+     * 于是出现「TypeScript 说行、运行时说不行」。
+     */
+    type: 'object';
     properties?: Record<string, unknown>;
     required?: string[];
     [key: string]: unknown;
-  } | Record<string, unknown>;
+  };
   /** 返回值结构说明。 */
   returns?: Record<string, unknown>;
 }

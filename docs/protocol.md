@@ -1,4 +1,4 @@
-# DreamMate Network Protocol v0.9.0
+# DreamMate Network Protocol v0.10.0
 
 > L0 协议层。**零依赖，不含业务逻辑。**
 > 设计依据：1agents 工作区的 `docs/architecture/dreammate-network/`（10 篇设计册，不随本包发布）
@@ -471,7 +471,7 @@ npx -p ajv-cli@5 -p ajv-formats@2 ajv validate --spec=draft2020 -c ajv-formats \
 
 ## 12. 版本
 
-`PROTOCOL_VERSION = "0.9.0"`，与 `package.json` 同步。v0.x 期间 schema 仍可能破坏性变更，
+`PROTOCOL_VERSION = "0.10.0"`，与 `package.json` 同步。v0.x 期间 schema 仍可能破坏性变更，
 以设计册 06-实施路线图的 M1–M5 验收结果为准收敛。
 
 ## 13. Stage 0 协作词汇（v0.6.0）
@@ -771,6 +771,24 @@ L0 是被多个仓同时消费的契约，改动前先看这一节。
 > 要用新版本必须显式升到当前版本 `^0.9.0`。同一 workspace 内不要同时存在
 > 两个 L0 版本，否则同名 enum 会出现两份。
 
+### v0.10.0 迁移说明：`parameters` 必须是 `type: "object"` 的 JSON Schema
+
+**改了什么**：`parameters` 现在**要求** `type: "object"`。
+schema 侧 `required: ["type"]` + `properties.type: { const: "object" }`；
+TypeScript 侧 `type` 从可选变必填，并去掉了「什么都能塞」的旁路类型。
+
+**为什么**：node agent 的报备校验一直要求
+`desc.parameters.type === 'object'`，**而它自己的 `MethodDescriptor` 类型就是从 L0 import 的**
+（`dreammate-node/src/registry.ts:19`）。所以这条约束**一直存在于生态里，只是没写进 L0**——
+结果是「**TypeScript 说行、运行时说不行**」：照 L0 写出来的服务能过 schema 校验，
+却在报备时被 node agent 打回。
+
+**怎么迁**：把 `parameters` 写成带 `type: "object"` 的 JSON Schema。
+无参方法写 `{"type":"object","properties":{},"additionalProperties":false}`。
+
+**兼容性**：属 §14 表里的「收紧 required」——0.x 允许，但必须同版本给迁移说明。
+实测现网 **342/342** 个方法已带 `type: "object"`，收紧零阻力。
+
 ### v0.9.0 迁移说明：`MethodDescriptor.parameters` 变必填
 
 **改了什么**：`service.schema.json` 里 `Service.methods` 的每一项，
@@ -850,8 +868,8 @@ const installed = JSON.parse(await readFile(pkgPath, 'utf8')) as { version: stri
 //    要钉住具体版本，就跟你 package.json 里声明的依赖范围比对。
 assert.equal(installed.version, PROTOCOL_VERSION, 'must resolve the published L0, never a file: link');
 assert.ok(
-  installed.version === '0.9.0',
-  `本仓当前消费的是 0.9.0，实际装到 ${installed.version}——升 L0 时记得同步这里`,
+  installed.version === '0.10.0',
+  `本仓当前消费的是 0.10.0，实际装到 ${installed.version}——升 L0 时记得同步这里`,
 );
 
 // 2. 委派镜像：远端 id 叫 a2a_task_id，镜像里没有 task_id
