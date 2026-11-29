@@ -4,6 +4,11 @@
  * 这是所有 repo 共享的「公共语言」，零依赖、不含任何业务逻辑。
  * 每一个类型都与 ../schemas/*.json 一一对应，改动必须同步两边。
  *
+ * 运行时导出（v0.8.0 起）：
+ * - `PROTOCOL_VERSION`、`DEFAULT_PORTS`
+ * - 每个封闭枚举的 `as const` 元组（`SESSION_DELIVERY_MODES` 等）——
+ *   消费方直接 import，不必自己抄一份值（抄一份挡不住 L0 新增成员，见 docs/protocol.md §16）
+ *
  * 依赖规则（强制单向）：任何层都可以 import 本包，本包不 import 任何人。
  *
  * @packageDocumentation
@@ -13,7 +18,7 @@
  * 协议版本，与本包的 package.json 版本保持一致——两个版本号会让人永远猜不准
  * 该看哪个。服务在 `manifest.metadata.protocol_version` 里报告它遵循的版本。
  */
-export const PROTOCOL_VERSION = "0.7.0";
+export const PROTOCOL_VERSION = "0.8.0";
 
 /* ------------------------------------------------------------------ *
  * URI
@@ -57,7 +62,14 @@ export interface ResourceDescriptor {
  * `mcp` / `cli` / `http` 面向 Capability 与 Resource；
  * `acp` 面向 Agent Runtime 的 Session 控制，与前三者不是一回事。
  */
-export type Protocol = "mcp" | "http" | "cli" | "acp";
+export const PROTOCOLS = [
+  "mcp",
+  "http",
+  "cli",
+  "acp",
+] as const;
+/** 类型由上面的元组派生——值只有一处定义，schema 仍是总来源。 */
+export type Protocol = (typeof PROTOCOLS)[number];
 
 /**
  * 同一组能力可以同时有多种 access，调用方不必关心底层是谁。
@@ -126,12 +138,15 @@ export type IdentitySource = "tailscale" | "local";
  * 非 generic 的几种在传输层保留原生协议，不强行塞进
  * `POST /capabilities/:name/invoke`。
  */
-export type ServiceKind =
-  | "generic"
-  | "agent_runtime"
-  | "session_registry"
-  | "resource_provider"
-  | "mcp";
+export const SERVICE_KINDS = [
+  "generic",
+  "agent_runtime",
+  "session_registry",
+  "resource_provider",
+  "mcp",
+] as const;
+/** 类型由上面的元组派生——值只有一处定义，schema 仍是总来源。 */
+export type ServiceKind = (typeof SERVICE_KINDS)[number];
 
 /**
  * Node 上的一组能力聚合。
@@ -140,7 +155,12 @@ export type ServiceKind =
  * 不要把 Capability 扁平铺到 Node 上。
  */
 /** 这个 Service 能被谁连上。省略时按 `network` 理解。 */
-export type Reachability = "localhost" | "network";
+export const REACHABILITY_VALUES = [
+  "localhost",
+  "network",
+] as const;
+/** 类型由上面的元组派生——值只有一处定义，schema 仍是总来源。 */
+export type Reachability = (typeof REACHABILITY_VALUES)[number];
 
 /**
  * 方法契约描述：定义供大模型与 RPC 调用的方法接口。
@@ -178,7 +198,13 @@ export interface SkillDescriptor {
 }
 
 /** 服务调用方式：cli=仅命令行；http=仅常驻HTTP；hybrid=双模兼容，优先CLI。 */
-export type ExecutionMode = "cli" | "http" | "hybrid";
+export const EXECUTION_MODES = [
+  "cli",
+  "http",
+  "hybrid",
+] as const;
+/** 类型由上面的元组派生——值只有一处定义，schema 仍是总来源。 */
+export type ExecutionMode = (typeof EXECUTION_MODES)[number];
 
 /** 服务启停生命周期规范，声明能否被网关按需拉起或关闭。 */
 export interface ServiceLifecycle {
@@ -264,17 +290,20 @@ export interface NodeManifest {
  * ------------------------------------------------------------------ */
 
 /** 不是只有 Agent 才产生 Execution。 */
-export type ExecutionType =
+export const EXECUTION_TYPES = [
   /** 有 Node / Runtime / Session */
-  | "agent_execution"
+  "agent_execution",
   /** 有 Node / Service / Capability，无 Session */
-  | "capability_invocation"
+  "capability_invocation",
   /** 设备侧任务 */
-  | "device_job"
+  "device_job",
   /** 读取远端资源，无 Agent */
-  | "resource_access"
+  "resource_access",
   /** 人在现实中的动作 */
-  | "human_action";
+  "human_action",
+] as const;
+/** 类型由上面的元组派生——值只有一处定义，schema 仍是总来源。 */
+export type ExecutionType = (typeof EXECUTION_TYPES)[number];
 
 /**
  * `waiting_for_user` 是接入手机后必须新增的一类状态：请求用户在现实世界
@@ -284,13 +313,16 @@ export type ExecutionType =
  * `canceled` 是被取消的终态，与 `failed` 并列：**取消不是失败**。
  * 拼写统一单 l（`canceled`），别与历史落盘的 `cancelled` 混用。
  */
-export type ExecutionStatus =
-  | "queued"
-  | "running"
-  | "waiting_for_user"
-  | "completed"
-  | "failed"
-  | "canceled";
+export const EXECUTION_STATUSES = [
+  "queued",
+  "running",
+  "waiting_for_user",
+  "completed",
+  "failed",
+  "canceled",
+] as const;
+/** 类型由上面的元组派生——值只有一处定义，schema 仍是总来源。 */
+export type ExecutionStatus = (typeof EXECUTION_STATUSES)[number];
 
 /**
  * 现实中实际发生的一次工作行为。
@@ -351,13 +383,16 @@ export interface Execution {
  * 注意整体 Work Graph **不是** DAG：Session 之间完全可以成环，
  * DAG 只是它的某些投影视图（任务分解树、委派树、Agent spawn 树）。
  */
-export type EdgeRelation =
-  | "references"
-  | "opens"
-  | "initiates"
-  | "delegates"
-  | "produces"
-  | "accesses";
+export const EDGE_RELATIONS = [
+  "references",
+  "opens",
+  "initiates",
+  "delegates",
+  "produces",
+  "accesses",
+] as const;
+/** 类型由上面的元组派生——值只有一处定义，schema 仍是总来源。 */
+export type EdgeRelation = (typeof EDGE_RELATIONS)[number];
 
 /**
  * 跨节点引用一个 Session。设备类型不影响 Session Graph——
@@ -427,7 +462,16 @@ export type PlanningClass =
  * executor=实际干活的智能体，qa=独立复核方，host=宿主运行时，
  * application=无智能体参与的应用。
  */
-export type ActorKind = "person" | "coach" | "executor" | "qa" | "host" | "application";
+export const ACTOR_KINDS = [
+  "person",
+  "coach",
+  "executor",
+  "qa",
+  "host",
+  "application",
+] as const;
+/** 类型由上面的元组派生——值只有一处定义，schema 仍是总来源。 */
+export type ActorKind = (typeof ACTOR_KINDS)[number];
 
 /**
  * 谁在行动。
@@ -449,13 +493,24 @@ export interface ActorRef {
  *
  * 与谁来干、用什么传输无关——所以它叫 lifecycle_mode，不叫 a2a_mode。
  */
-export type LifecycleMode = "trial" | "formal";
+export const LIFECYCLE_MODES = [
+  "trial",
+  "formal",
+] as const;
+/** 类型由上面的元组派生——值只有一处定义，schema 仍是总来源。 */
+export type LifecycleMode = (typeof LIFECYCLE_MODES)[number];
 
 /**
  * 产物被验收的结论。`changes_requested` 是「已看过、但要求返工」，
  * 它和 `rejected` 不是一回事：前者还能继续改，后者是终态否定。
  */
-export type ReviewStatus = "pending" | "accepted" | "changes_requested";
+export const REVIEW_STATUSES = [
+  "pending",
+  "accepted",
+  "changes_requested",
+] as const;
+/** 类型由上面的元组派生——值只有一处定义，schema 仍是总来源。 */
+export type ReviewStatus = (typeof REVIEW_STATUSES)[number];
 
 /**
  * 产物的一次具体版本。revision 与 digest 一起构成乐观锁：
@@ -480,24 +535,36 @@ export interface RoleRef {
  * 双钥匙高危提案的分类。这三类会改动评测、放宽权限、或把试跑升为正式，
  * 因此需要人逐条裁决。「谁批、怎么留证」是各自仓的规则，协议只认这三个分类词。
  */
-export type GovernanceProposalKind =
-  | "eval_change"
-  | "permission_escalation"
-  | "promote_formal";
+export const GOVERNANCE_PROPOSAL_KINDS = [
+  "eval_change",
+  "permission_escalation",
+  "promote_formal",
+] as const;
+/** 类型由上面的元组派生——值只有一处定义，schema 仍是总来源。 */
+export type GovernanceProposalKind = (typeof GOVERNANCE_PROPOSAL_KINDS)[number];
 
 /** 过程审批请求的种类：permission=要放行一次权限使用，question=要人回答问题，plan=要人认可计划。 */
-export type ProcessRequestKind = "permission" | "question" | "plan";
+export const PROCESS_REQUEST_KINDS = [
+  "permission",
+  "question",
+  "plan",
+] as const;
+/** 类型由上面的元组派生——值只有一处定义，schema 仍是总来源。 */
+export type ProcessRequestKind = (typeof PROCESS_REQUEST_KINDS)[number];
 
 /**
  * 过程审批请求的结论。approved=放行，rejected=拒绝，canceled=请求方自己撤销，
  * accepted=人认可了内容，abandoned=挂起后无人处理。拼写统一单 l 的 canceled。
  */
-export type ProcessRequestOutcome =
-  | "approved"
-  | "rejected"
-  | "canceled"
-  | "accepted"
-  | "abandoned";
+export const PROCESS_REQUEST_OUTCOMES = [
+  "approved",
+  "rejected",
+  "canceled",
+  "accepted",
+  "abandoned",
+] as const;
+/** 类型由上面的元组派生——值只有一处定义，schema 仍是总来源。 */
+export type ProcessRequestOutcome = (typeof PROCESS_REQUEST_OUTCOMES)[number];
 
 /* ------------------------------------------------------------------ *
  * 委派（Delegation）
@@ -572,7 +639,12 @@ export interface DelegationMirror {
  * 「产物怎么落地」（artifacts / workspace_git / workspace_files / none），
  * 同名不同义比缺名字更危险。详见 docs/protocol.md §15。
  */
-export type SessionDeliveryMode = "queue" | "steer";
+export const SESSION_DELIVERY_MODES = [
+  "queue",
+  "steer",
+] as const;
+/** 类型由上面的元组派生——值只有一处定义，schema 仍是总来源。 */
+export type SessionDeliveryMode = (typeof SESSION_DELIVERY_MODES)[number];
 
 /**
  * 这条消息挂在哪个上下文上。一个会话同时承载群聊、私聊与审批时，
