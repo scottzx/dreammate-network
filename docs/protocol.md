@@ -562,6 +562,49 @@ L0 不预留用不上的灵活口。
 > 的入参就是 `additionalProperties: false`；L0 是**开放词汇表**，schema 保持宽松。
 > 严格性靠 TypeScript 类型与服务边界保证，不靠 L0 的 schema。
 
+### 枚举怎么钉在 L0 上（已验证的写法）
+
+L0 只导出**类型**，不导出运行时枚举数组。所以消费方要拿值就得自己写一份——
+问题是怎么写才不会悄悄漂。
+
+**写法一**（`1acp` 已落地）：类型别名 + 钉住的元组 + 双向断言。
+
+```ts
+import type { SessionDeliveryMode as L0SessionDeliveryMode } from '@1agents/dreammate-network';
+
+type AssertSame<A, B> = [A] extends [B] ? ([B] extends [A] ? true : never) : never;
+
+export const SESSION_DELIVERY_MODES = ['queue', 'steer'] as const satisfies readonly L0SessionDeliveryMode[];
+export type SessionDeliveryMode = L0SessionDeliveryMode;
+const _same: AssertSame<(typeof SESSION_DELIVERY_MODES)[number], L0SessionDeliveryMode> = true;
+```
+
+运行时校验器（zod 之类）**从同一个元组派生**，不要另写一份：
+
+```ts
+mode: z.enum(SESSION_DELIVERY_MODES).optional(),
+```
+
+⚠️ **`satisfies` 只挡错值，不挡 L0 新增成员。** 这是实测结论：L0 的枚举多出一个成员时，
+
+```ts
+type L0Mode = 'queue' | 'steer' | 'broadcast';
+const MODES = ['queue', 'steer'] as const satisfies readonly L0Mode[];   // ← 编译通过！
+```
+
+**依然编译通过**——子集也算满足。于是消费方那份会静默落后，运行时校验器把新成员拒掉，
+症状是"某个新值莫名其妙被拒绝"。**所以必须加那道双向 `AssertSame`**：
+它把差异变成编译错（实测报 `Type 'true' is not assignable to type 'never'`），
+逼消费方在升级依赖时做一次有意识的决定，而不是默默 divergent。
+
+> **待三方决定**：L0 现在只导出类型，消费方要自己抄一份值（已经有两个仓在抄了）。
+> 抄一份的代价就是上面那条——L0 加成员时，每家都要自己写那道锁，否则静默落后。
+> 另一个选择是 **L0 直接导出运行时元组**
+> （`export const SESSION_DELIVERY_MODES = ['queue','steer'] as const`），
+> 消费方直接 import，新成员自动跟随，连锁都不用写。
+> 这会让 L0 从「纯类型包」变成「类型 + 少量运行时常量」的包（仍然零依赖、仍然 schema 是
+> 唯一事实源）——属于要两仓都认的取舍，等三方表态。
+
 ### `ActorRef` 故意不带 `via`
 `ActorRef` 只有 `kind` / `id` / `agent` / `session_id` 四个字段，**没有 `via`**。
 
