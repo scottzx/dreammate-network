@@ -526,6 +526,23 @@ export const GOVERNANCE_PROPOSAL_KINDS: readonly L0GovernanceProposalKind[] =
 **不是** L0 的 `SessionDeliveryMode`（`queue` / `steer`）。两者都叫 deliveryMode，
 含义正交，见 §15。
 
+### 一个具体映射：`1acp` 的 rsi backlog 行 → 跨仓事件
+
+`acp-service rsi backlog` 产出的是**行**（1acp 本地账本）。这些行要跨仓投递给伴生助手时，
+应当**显式映射**到 L0 `NotificationEvent`，而不是按字段名对号入座：
+
+| L0 `NotificationEvent` | 1acp backlog 行 | 注意 |
+|---|---|---|
+| `source` | —— | **要自己给一个稳定的来源标识**（如 `rsi-evolver`），**不是**行里的 `--source` |
+| `event_id` | `sourceRef`（幂等键）或 `id`（`BL-NNN`） | |
+| `summary` | `title`（要改什么） | |
+| `event_type` | `kind`（`feature` / `harden_check` / `governance` / …） | |
+| —— | `acceptance` / `layer` / `priority` / `role_id` | 1acp 自己的字段，不进 L0 |
+
+⚠️ **别把行里的 `--source` 直接当成 L0 的 `source`。** 它的意思是
+「这个需求从哪来」（自由文本），而 L0 的 `source` 是**来源标识**——
+它要和 `event_id` 一起构成幂等键。两者同名不同义，机械对号入座会让幂等语义悄悄失效。
+
 ### 外部事件：`NotificationEvent` 与服务端投递契约的分工
 
 L0 的 `NotificationEvent` 只回答「**发生了什么**」：
