@@ -1,0 +1,49 @@
+# 操作约定（不进 npm 包）
+
+本文件是三仓协同的**操作层约定**，不是协议词汇，所以不放进 `files`、不随包发布。
+协议词汇在 `schemas/` 与 `typescript/types.ts`，操作约定在这里。
+
+## Stage 2 联调切换窗口
+
+### 三阶段（顺序不能乱）
+
+1. **各仓把当前手上的任务做完**（不接新活）
+2. **暂停** —— 三方都停在"可切换"的状态
+3. **重启 DSH 桌面 → 再升 a2a-gateway** → 才进 Stage 2 实机联调
+
+窗口的进入条件由用户定：两仓当前任务全部收尾并回执后，才进入。
+窗口通知里会同时给出：停哪些进程、确认网关无在途投递、执行顺序、回滚办法。
+
+### 顺序铁律：先 DSH 桌面，后 a2a-gateway
+
+**反了会出事**，原因在代码里：
+
+- 新版 `a2a-gateway` 对 `readOnly: true` 路由会发 `metadata.1agents.sandboxMode="read-only"`
+- 本机 1.1.4 的 `parseA2AInput` 对 `metadata.1agents` 是**严格白名单**
+  （`cwd` / `agentPreset` / `workspace` / `preflight` / `resultContract` / `roleId` /
+  `agentFile` / `provider` / `model` / `execution`），任何别的 key 直接抛
+  `RequestMalformedError("Unknown metadata.1agents field: sandboxMode")`
+- ⇒ **只升网关、不重启 DSH 桌面，readOnly 消息会被整片拒收**
+
+窗口期间网关仍是旧代码，不会发 `sandboxMode`，现有联调路径照常可用。
+**唯一的纪律：别单独升网关。**
+
+### 现实约束
+
+重启 DSH 桌面会中断这台机器上的 DSH 桌面进程（`:3466` 与 GUI），
+也会打断跨会话通道本身（它走同一个网关）。因此窗口时间由用户定，
+Agent 不自行重启。
+
+## L0 的发版流程
+
+tag 驱动，详见 [README.md](README.md) 的「发布流程」：
+
+```bash
+npm run release        # 预检 → 打 tag → 推送 → 等 CI 发版 → 验证 npm 上真的可见
+npm run release:tag    # 只补 tag（幂等）
+npm run release:check  # 体检：npm 已发布版本 与 git tag 是否一一对齐
+```
+
+`npm publish` 由 CI 执行（带 provenance），本地只负责打 tag。
+**版本纪律**：schema 变更递进 minor；枚举新增成员必须在 CHANGELOG 公告；
+**发布后必做验收**（把已发布的 tarball 装进干净项目，按消费方的方式用一遍）。
