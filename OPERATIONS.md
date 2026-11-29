@@ -5,6 +5,35 @@
 
 ## 下一次迭代：manifest 驱动（① → ② → ③，顺序不可反）
 
+### 2026-11-29：① 已部署并验收通过，②a 已随之自动发生
+
+| | 状态 |
+|---|---|
+| ① `dreammate-node` 放宽上限 + 回 413 | ✅ **已部署**（0.23.0，tag `v0.23.0` → CI publish 带 provenance），探针全绿 |
+| ②a 网关自动回到 `:36908/manifest` | ✅ **已发生**——网关下一次 15s 重报即成功，**70 个方法**全在 |
+| ②b `:36814` 暴露 `GET /manifest` + 补 `returns` | ⏳ 1acp 认领，等 ① 闸口转绿（已转绿） |
+| ③ `HttpCoachGateway` 切 manifest 驱动 | ⏳ dsh-superagent 认领，等 ①② |
+
+**部署过程（两步走，风险分开）**：
+
+1. **0.22.4 冒烟**：先装已发布的 0.22.4 + `launchctl kickstart -k gui/502/work.dreammate.node`
+   → 确认 health 200、**23 个服务一个不少**、网关仍不在（0.22.4 上限仍 64 KiB，符合预期）
+2. **0.23.0 带修复**：发布 → 装 → 重启 → 探针
+
+**当前实测事实**：
+
+| | |
+|---|---|
+| 报备体 | **87,979 bytes**（旧上限 65,536 → 新上限 **524,288**） |
+| 网关的 70 个方法 | **70/70** 带 `parameters.type === 'object'`（符合 L0 0.10.0 新规则）、70/70 带非空 description |
+| 核心跨仓 RPC | 44 个（`execution_*` / `session_message_send` / `ticket_*`） |
+| `returns` | **0/70** —— ②b 要补的（补完约 140 KiB，仍远在 512 KiB 之下 ✓） |
+| 机器上跑的 node agent | **0.23.0**（此前是 0.17.0，落后 npm 最新 0.22.4 五个 minor） |
+| 回滚快照 | `~/.local/share/1agents/a2a-gateway/profile-backups/node-agent-pre-deploy-20261129-102742/`（27 MB，含 0.17.0） |
+
+**验收闸口**：`node scripts/check-registration.mjs`（在 dreammate-network 仓，不进 npm 包）
+——修复前第 2 项红（`ECONNRESET`），修复后**四项全绿、exit=0**。
+
 | | 做什么 | Owner | 依赖 |
 |---|---|---|---|
 | ① | `dreammate-node` 的 `POST /services` 上限放宽（64 KiB → 512 KiB/1 MiB）+ 超限回 **413**（不再静默断连）+ 客户端区分「agent 未运行」与「报备体过大」 | dreammate-node 仓维护方 | 无 |
