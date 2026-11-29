@@ -249,7 +249,26 @@ RPC 方法名与线格式，一次就撞出 8 处偏差（方法名写错、参�
 > `{"type":"object","properties":{},"additionalProperties":false}`。
 > 迁移说明见 §14。
 
-### Control Plane 不是一个进程
+### 报备体的大小与超限语义
+
+服务报备的 manifest 片段会被完整 POST 给 node agent。**报备体有多大，取决于方法契约写得有多全**——
+`parameters` 的 JSON Schema 写得越细，报备体越大（a2a-gateway 的 70 个方法写全后约 70 KiB）。
+
+所以两件事必须成立：
+
+- **超限必须可区分**：报备体超限时，node agent 必须返回 **413 Payload Too Large**，
+  **不得直接断开连接**。断连会让客户端把它误读成「agent 没在运行」。
+- **客户端不得吞掉错误**：连接失败（`ECONNREFUSED`）与载荷超限（413）必须分开报。
+
+> **真实事故（2026-11-27）**：本机 `@1agents/dreammate-node` 的 `POST /services`
+> 走 `readBody(req)`，默认上限 **64 KiB**；超限时直接 `req.destroy()` 撕断 TCP，
+> 客户端的 `catch {}` 又把一切 socket 异常统一报成「agent 未运行」。
+> 于是 a2a-gateway 从 04:18Z 起每 15 秒一次被静默掐断，
+> **从 `:36908/manifest` 里消失了整整两天**——
+> 排查的人只看到「agent 未运行」，完全想不到是报备体越过了 64 KiB。
+
+这不是「某个服务写得太啰嗦」，是**越认真补全 `parameters` 的服务，越容易一头撞上暗墙**——
+所以它必须由协议来定规矩，而不是各服务自己踩。
 
 node 注册与探活下沉成了每台机器的基础设施（就是上面的 agent），原本设想中
 Control Plane 的其余职责——Task、Agent 编排、Execution 账本——**降级为平级的
