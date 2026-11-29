@@ -6,9 +6,46 @@
 版本号两处必须同步：`package.json.version` 与 `typescript/types.ts` 的
 `PROTOCOL_VERSION`（`test/schemas.test.js` 会钉住这一点）。
 
-## 未发布（Unreleased）
+## 0.8.0（未发布）
 
-### 治理词汇的落地清单（核实过，不是设想）
+### L0 直接导出运行时枚举元组（两仓一致通过）
+
+**问题**：v0.7.0 及更早，L0 只导出类型，消费方要拿枚举值就自己抄一份——
+实际已经有两家各抄了一份（`SESSION_DELIVERY_MODES`、`GOVERNANCE_PROPOSAL_KINDS`）。
+抄一份的代价是实测出来的：`as const satisfies readonly L0Type[]` **只挡错值、不挡 L0
+新增成员**（子集也算满足，编译照样通过），于是消费方那份会静默落后，
+运行时校验器把新成员拒掉——症状是"某个新值莫名其妙被拒绝"。
+要挡住它，每家都得自己写一道双向 `AssertSame`。样板与漂移风险都是重复的。
+
+**做法**：L0 为**每个 schema 里有封闭枚举的类型**导出对应的 `as const` 精确字面量元组，
+类型由元组派生（值在 types.ts 里只有一处定义，schema 仍是总来源）：
+
+| 类型 | 导出的元组 |
+|---|---|
+| `ServiceKind` / `ExecutionMode` / `Reachability` | `SERVICE_KINDS` / `EXECUTION_MODES` / `REACHABILITY_VALUES` |
+| `Protocol` / `ExecutionType` / `ExecutionStatus` / `EdgeRelation` | `PROTOCOLS` / `EXECUTION_TYPES` / `EXECUTION_STATUSES` / `EDGE_RELATIONS` |
+| `ActorKind` / `LifecycleMode` / `ReviewStatus` | `ACTOR_KINDS` / `LIFECYCLE_MODES` / `REVIEW_STATUSES` |
+| `GovernanceProposalKind` / `ProcessRequestKind` / `ProcessRequestOutcome` | `GOVERNANCE_PROPOSAL_KINDS` / `PROCESS_REQUEST_KINDS` / `PROCESS_REQUEST_OUTCOMES` |
+| `SessionDeliveryMode` | `SESSION_DELIVERY_MODES` |
+
+元组名 = 类型名大写下划线化 + 复数（`Reachability` 语义上不适用复数，用 `_VALUES`）。
+
+**约束**：
+
+- `as const` 精确字面量，**不是**宽化的 `readonly string[]`——消费方可直接
+  `z.enum(TUPLE)`，不需要额外断言。
+- **导出规则**：schema 里有封闭枚举的类型才导出值。这样每个元组都能被 schema 钉住，
+  不会出现"值与 schema 悄悄漂"。
+- 消费方直接 import 即可，新成员自动跟随；本地那份副本与 `AssertSame` 锁可以删掉。
+- 仍然零依赖、`sideEffects: false`、schema 仍是唯一事实源。
+
+**测试**：枚举同步检查从「抓联合类型的字符串」改成「schema 枚举 ↔ 运行时元组逐值
+（顺序敏感）比对」，并新增一条「types.ts 里没有未被 schema 钉住的运行时元组」。
+变异测试确认：改坏元组里的一个值 → 立刻被抓（并报出是哪个元组与 schema 不一致）。
+
+### 以下是 0.7.0 之后、随 0.8.0 一并发布的改动
+
+#### 治理词汇的落地清单（核实过，不是设想）
 
 L0 的 `GovernanceProposalKind` 三个分类词，在 `1acp` 侧都已有**机器强制**的对应物
 （核对 `origin/main` 实读源码后写入 protocol.md §13）：

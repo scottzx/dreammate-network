@@ -193,31 +193,55 @@ test('委派规格不强制调用方拥有每个概念（字段全是可选的�
   }
 });
 
-test('schema 与 types.ts 的枚举保持同步', () => {
-  const pairs = [
-    [readSchema('execution').properties.type.enum, /export type ExecutionType =([\s\S]*?);/],
-    [readSchema('execution').properties.status.enum, /export type ExecutionStatus =([\s\S]*?);/],
-    [readSchema('service').properties.kind.enum, /export type ServiceKind =([\s\S]*?);/],
-    [readSchema('session-ref').properties.relation.enum, /export type EdgeRelation =([\s\S]*?);/],
-    [readSchema('service').$defs.access.properties.protocol.enum, /export type Protocol =([\s\S]*?);/],
-    [readSchema('service').properties.execution.enum, /export type ExecutionMode =([\s\S]*?);/],
-    [readSchema('governance').$defs.actorKind.enum, /export type ActorKind =([\s\S]*?);/],
-    [readSchema('governance').$defs.lifecycleMode.enum, /export type LifecycleMode =([\s\S]*?);/],
-    [readSchema('governance').$defs.reviewStatus.enum, /export type ReviewStatus =([\s\S]*?);/],
-    [readSchema('governance').$defs.governanceProposalKind.enum, /export type GovernanceProposalKind =([\s\S]*?);/],
-    [readSchema('governance').$defs.processRequestKind.enum, /export type ProcessRequestKind =([\s\S]*?);/],
-    [readSchema('governance').$defs.processRequestOutcome.enum, /export type ProcessRequestOutcome =([\s\S]*?);/],
-    [readSchema('message').$defs.sessionDeliveryMode.enum, /export type SessionDeliveryMode =([\s\S]*?);/],
-  ];
-  for (const [values, pattern] of pairs) {
-    const declared = types.match(pattern)?.[1] ?? '';
-    const found = [...declared.matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+/** 读出 types.ts 里某个运行时元组的字面量（按声明顺序）。 */
+const tupleLiterals = (name) => {
+  const match = types.match(new RegExp(`export const ${name} = \\[([\\s\\S]*?)\\] as const;`));
+  assert.ok(match, `types.ts 里找不到运行时元组 ${name}`);
+  return [...match[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+};
+
+// schema 里的封闭枚举 ↔ types.ts 导出的运行时元组。
+// 顺序也要一致：元组是要喂给 z.enum(...) 的，顺序变了就是行为变了。
+const ENUM_TUPLES = [
+  [readSchema('service').properties.kind.enum, 'SERVICE_KINDS', 'ServiceKind'],
+  [readSchema('service').properties.execution.enum, 'EXECUTION_MODES', 'ExecutionMode'],
+  [readSchema('service').properties.reachability.enum, 'REACHABILITY_VALUES', 'Reachability'],
+  [readSchema('service').$defs.access.properties.protocol.enum, 'PROTOCOLS', 'Protocol'],
+  [readSchema('execution').properties.type.enum, 'EXECUTION_TYPES', 'ExecutionType'],
+  [readSchema('execution').properties.status.enum, 'EXECUTION_STATUSES', 'ExecutionStatus'],
+  [readSchema('session-ref').properties.relation.enum, 'EDGE_RELATIONS', 'EdgeRelation'],
+  [readSchema('governance').$defs.actorKind.enum, 'ACTOR_KINDS', 'ActorKind'],
+  [readSchema('governance').$defs.lifecycleMode.enum, 'LIFECYCLE_MODES', 'LifecycleMode'],
+  [readSchema('governance').$defs.reviewStatus.enum, 'REVIEW_STATUSES', 'ReviewStatus'],
+  [readSchema('governance').$defs.governanceProposalKind.enum, 'GOVERNANCE_PROPOSAL_KINDS', 'GovernanceProposalKind'],
+  [readSchema('governance').$defs.processRequestKind.enum, 'PROCESS_REQUEST_KINDS', 'ProcessRequestKind'],
+  [readSchema('governance').$defs.processRequestOutcome.enum, 'PROCESS_REQUEST_OUTCOMES', 'ProcessRequestOutcome'],
+  [readSchema('message').$defs.sessionDeliveryMode.enum, 'SESSION_DELIVERY_MODES', 'SessionDeliveryMode'],
+];
+
+test('schema 的封闭枚举与 types.ts 的运行时元组逐值一致', () => {
+  for (const [values, tupleName, typeName] of ENUM_TUPLES) {
     assert.deepEqual(
-      [...values].sort(),
-      [...found].sort(),
-      `schema 与 types.ts 不一致：${values.join(',')} vs ${found.join(',')}`,
+      tupleLiterals(tupleName),
+      values,
+      `${tupleName} 与 schema 的枚举不一致`,
+    );
+    // 类型必须由元组派生——值只有一处定义。
+    assert.match(
+      types,
+      new RegExp(`export type ${typeName} = \\(typeof ${tupleName}\\)\\[number\\];`),
+      `${typeName} 应当由 ${tupleName} 派生`,
     );
   }
+});
+
+test('types.ts 里没有「没被 schema 钉住」的运行时元组', () => {
+  const declared = [...types.matchAll(/export const ([A-Z][A-Z0-9_]*) = \[/g)].map((m) => m[1]);
+  const known = new Set(ENUM_TUPLES.map(([, tupleName]) => tupleName));
+  for (const name of declared) {
+    assert.ok(known.has(name), `${name} 没有对应的 schema 枚举——导出的值必须能被 schema 钉住`);
+  }
+  assert.ok(declared.length > 0, 'types.ts 里一个运行时元组都没有');
 });
 
 test('Node Manifest 的必填字段与 types.ts 一致', () => {
@@ -261,9 +285,7 @@ test('约定端口互不冲突', () => {
 test('reachability 是协议词汇，schema 与 types.ts 不许漂', () => {
   const values = readSchema('service').properties.reachability.enum;
   assert.deepEqual(values, ['localhost', 'network']);
-  const declared = types.match(/export type Reachability =([\s\S]*?);/)?.[1] ?? '';
-  const found = [...declared.matchAll(/"([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual([...values].sort(), [...found].sort());
+  assert.deepEqual(tupleLiterals('REACHABILITY_VALUES'), values);
 });
 
 test('node-agent 的端口是固定的 36908', () => {
