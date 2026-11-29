@@ -6,7 +6,7 @@
 版本号两处必须同步：`package.json.version` 与 `typescript/types.ts` 的
 `PROTOCOL_VERSION`（`test/schemas.test.js` 会钉住这一点）。
 
-## 0.10.0（未发布）
+## 0.10.0
 
 ### `parameters` 必须是 `type: "object"` 的 JSON Schema（收紧）
 
