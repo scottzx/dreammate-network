@@ -1,4 +1,4 @@
-# DreamMate Network Protocol v0.8.1
+# DreamMate Network Protocol v0.9.0
 
 > L0 协议层。**零依赖，不含业务逻辑。**
 > 设计依据：1agents 工作区的 `docs/architecture/dreammate-network/`（10 篇设计册，不随本包发布）
@@ -243,12 +243,32 @@ RPC 方法名与线格式，一次就撞出 8 处偏差（方法名写错、参�
 `a2a_task_get`，底层服务实际的方法叫 `execution_get`——包装层的 `description`
 里得靠一句话把两者说清楚，消费者才敢照着调。
 
-> 当前 `service.schema.json` 里 `parameters` 仍是**可选**的（只强制 `description`）。
-> 但实测本机 node agent 的 manifest 里 **342/342 个方法都带了 `parameters`**——
-> 实践中它已经是事实，只是 schema 没写死。是否把它改成必填（属破坏性 schema 变更，
-> 需递进 minor 版本）由三方共同决定，见 §14。
+> **v0.9.0 起，`parameters` 是必填的。**（v0.8.1 及更早只强制 `description`，
+> 实践中已有 342/342 个方法都带了它——所以这次收紧对现有注册零阻力。）
+> 无参方法显式声明空 object schema：
+> `{"type":"object","properties":{},"additionalProperties":false}`。
+> 迁移说明见 §14。
 
-### Control Plane 不是一个进程
+### 报备体的大小与超限语义
+
+服务报备的 manifest 片段会被完整 POST 给 node agent。**报备体有多大，取决于方法契约写得有多全**——
+`parameters` 的 JSON Schema 写得越细，报备体越大（a2a-gateway 的 70 个方法写全后约 70 KiB）。
+
+所以两件事必须成立：
+
+- **超限必须可区分**：报备体超限时，node agent 必须返回 **413 Payload Too Large**，
+  **不得直接断开连接**。断连会让客户端把它误读成「agent 没在运行」。
+- **客户端不得吞掉错误**：连接失败（`ECONNREFUSED`）与载荷超限（413）必须分开报。
+
+> **真实事故（2026-11-27）**：本机 `@1agents/dreammate-node` 的 `POST /services`
+> 走 `readBody(req)`，默认上限 **64 KiB**；超限时直接 `req.destroy()` 撕断 TCP，
+> 客户端的 `catch {}` 又把一切 socket 异常统一报成「agent 未运行」。
+> 于是 a2a-gateway 从 04:18Z 起每 15 秒一次被静默掐断，
+> **从 `:36908/manifest` 里消失了整整两天**——
+> 排查的人只看到「agent 未运行」，完全想不到是报备体越过了 64 KiB。
+
+这不是「某个服务写得太啰嗦」，是**越认真补全 `parameters` 的服务，越容易一头撞上暗墙**——
+所以它必须由协议来定规矩，而不是各服务自己踩。
 
 node 注册与探活下沉成了每台机器的基础设施（就是上面的 agent），原本设想中
 Control Plane 的其余职责——Task、Agent 编排、Execution 账本——**降级为平级的
@@ -429,7 +449,7 @@ npx -p ajv-cli@5 -p ajv-formats@2 ajv validate --spec=draft2020 -c ajv-formats \
 
 ## 12. 版本
 
-`PROTOCOL_VERSION = "0.8.1"`，与 `package.json` 同步。v0.x 期间 schema 仍可能破坏性变更，
+`PROTOCOL_VERSION = "0.9.0"`，与 `package.json` 同步。v0.x 期间 schema 仍可能破坏性变更，
 以设计册 06-实施路线图的 M1–M5 验收结果为准收敛。
 
 ## 13. Stage 0 协作词汇（v0.6.0）
@@ -694,9 +714,44 @@ L0 是被多个仓同时消费的契约，改动前先看这一节。
 - **消费方义务：对未知枚举成员必须有 default 分支。** 0.x 允许枚举新增成员，
   就是为了让消费方不用每次都跟着升级；前提是消费方别把未知成员当错误处理。
 
-> ⚠️ npm 的 `^0.5.0` **不包含** 0.6.0（0.x 的 caret 是 minor 锁）。要用新词汇必须
-> 显式升到 `"@1agents/dreammate-network": "^0.6.0"`。同一 workspace 内不要同时存在
+> ⚠️ 0.x 的 caret 是 minor 锁：`^0.8.1` **不包含** 0.9.0，`^0.7.0` **不包含** 0.8.x。
+> 要用新版本必须显式升到当前版本 `^0.9.0`。同一 workspace 内不要同时存在
 > 两个 L0 版本，否则同名 enum 会出现两份。
+
+### v0.9.0 迁移说明：`MethodDescriptor.parameters` 变必填
+
+**改了什么**：`service.schema.json` 里 `Service.methods` 的每一项，
+`required` 从 `["description"]` 变成 `["description", "parameters"]`；
+TypeScript 侧 `MethodDescriptor.parameters` 同步从可选变必填。
+
+**谁受影响**：**注册服务的一方**（把自己的方法报备进 manifest 的服务）。
+只消费 manifest 的那一方不受影响——它本来就该假设 `parameters` 在。
+
+**怎么迁**：
+
+```jsonc
+// 之前（v0.8.1 及更早）：parameters 可以不写
+"methods": { "do_thing": { "description": "做一件事" } }
+
+// 之后（v0.9.0 起）：必须写
+"methods": {
+  "do_thing": {
+    "description": "做一件事",
+    "parameters": { "type": "object", "properties": {}, "additionalProperties": false }
+  }
+}
+```
+
+- **无参方法**：显式写空 object schema
+  `{"type":"object","properties":{},"additionalProperties":false}`
+- **有参方法**：给完整的 JSON Schema（`type` / `properties` / `required`）
+
+**为什么**：2026-11-29 的 Stage 2 联调里，跨仓调用方因为手写某服务的方法名与
+线格式，一次撞出 8 处偏差。根因不是谁不小心，是那份方法契约当时根本没有
+机器可读地发布出来——**不写 `parameters` 等于没告诉调用方怎么调**。
+
+**兼容性**：这属 §14 表里的「收紧 required」——0.x 允许，但必须同版本给迁移说明
+（即本节）。实测现有 342/342 个方法都带了 `parameters`，收紧对现有注册零阻力。
 
 ## 15. 消费方命名映射与已知撞名
 
@@ -742,8 +797,8 @@ const installed = JSON.parse(await readFile(pkgPath, 'utf8')) as { version: stri
 //    要钉住具体版本，就跟你 package.json 里声明的依赖范围比对。
 assert.equal(installed.version, PROTOCOL_VERSION, 'must resolve the published L0, never a file: link');
 assert.ok(
-  installed.version === '0.8.1',
-  `本仓当前消费的是 0.8.1，实际装到 ${installed.version}——升 L0 时记得同步这里`,
+  installed.version === '0.9.0',
+  `本仓当前消费的是 0.9.0，实际装到 ${installed.version}——升 L0 时记得同步这里`,
 );
 
 // 2. 委派镜像：远端 id 叫 a2a_task_id，镜像里没有 task_id
