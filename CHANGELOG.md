@@ -6,6 +6,49 @@
 版本号两处必须同步：`package.json.version` 与 `typescript/types.ts` 的
 `PROTOCOL_VERSION`（`test/schemas.test.js` 会钉住这一点）。
 
+## 0.9.0（未发布）
+
+### `MethodDescriptor.parameters` 变必填（收紧 required）
+
+**改了什么**：`service.schema.json` 里 `Service.methods` 每一项的 `required`
+从 `["description"]` 变成 `["description", "parameters"]`；
+TypeScript 侧 `MethodDescriptor.parameters` 同步变必填。
+
+**为什么**：Stage 2 联调里，跨仓调用方因为**手写**某服务的方法名与线格式，
+一次撞出 8 处偏差（方法名写错、参数名写错、把响应的 `body.result` 拆错层级、
+漏读 `requestId`、camelCase/snake_case 混用）。根因不是谁不小心——
+**那份方法契约当时根本没有机器可读地发布出来**。
+只写一句 `description` 的方法，等于没告诉调用方怎么调。
+
+**实测依据**：本机 node agent 的 manifest 里 342 个方法，**342/342 都带了
+`parameters` JSON Schema**——实践中它早已是事实，只是 schema 没写死。
+所以这次收紧对现有注册**零阻力**。
+
+**迁移**：
+
+```jsonc
+// 之前
+"methods": { "do_thing": { "description": "做一件事" } }
+
+// 之后
+"methods": {
+  "do_thing": {
+    "description": "做一件事",
+    "parameters": { "type": "object", "properties": {}, "additionalProperties": false }
+  }
+}
+```
+
+无参方法显式写空 object schema；有参方法给完整 JSON Schema。
+只消费 manifest 的一方不受影响。
+
+**测试**：新增 ajv 校验——缺 `parameters` 的方法必须被拒；
+空 object schema 与完整 JSON Schema 都必须通过（变异测试确认门禁会红）。
+
+**同版本还更新了协议正文**：§6 新增「跨仓调用的方法必须机器可读」
+（`description` + `parameters` + `access[]` 三要素，缺一消费者就只能手写）；
+§14 补本迁移说明，并把那句过时 caret 示例改成通式。
+
 ## 0.8.1
 
 ### 修一个从 0.5.0 起就存在、到 0.8.0 才致命的打包缺陷

@@ -104,6 +104,51 @@ test('反例：未知的行动者类别被拒绝', () => {
   assert.ok(!validate({ kind: 'robot' }));
 });
 
+test('v0.9.0：方法必须带 parameters（不写参数 = 没告诉调用方怎么调）', () => {
+  const ajv = buildAjv();
+  const service = ajv.getSchema('https://dreammate.work/schemas/service.schema.json');
+  const base = { id: 'svc-x', kind: 'generic', version: '1.0.0' };
+
+  // 缺 parameters → 拒绝
+  assert.ok(
+    !service({ ...base, methods: { do_thing: { description: '做一件事' } } }),
+    '缺 parameters 的方法竟然通过了——那等于没报备契约',
+  );
+
+  // 无参方法 → 显式空 object schema → 通过
+  assert.ok(
+    service({
+      ...base,
+      methods: {
+        ping: {
+          description: '健康检查',
+          parameters: { type: 'object', properties: {}, additionalProperties: false },
+        },
+      },
+    }),
+    '空 object schema 的无参方法被拒了',
+  );
+
+  // 有参方法 → 完整 JSON Schema → 通过
+  assert.ok(
+    service({
+      ...base,
+      methods: {
+        read: {
+          description: '读一条',
+          parameters: {
+            type: 'object',
+            properties: { id: { type: 'string' } },
+            required: ['id'],
+            additionalProperties: false,
+          },
+        },
+      },
+    }),
+    '完整 JSON Schema 的方法被拒了',
+  );
+});
+
 test('可选可空的字段必须真能收 null（数据库行里带的是显式 null）', () => {
   const ajv = buildAjv();
   const delegation = ajv.getSchema('https://dreammate.work/schemas/delegation.schema.json');

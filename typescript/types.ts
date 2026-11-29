@@ -18,7 +18,7 @@
  * 协议版本，与本包的 package.json 版本保持一致——两个版本号会让人永远猜不准
  * 该看哪个。服务在 `manifest.metadata.protocol_version` 里报告它遵循的版本。
  */
-export const PROTOCOL_VERSION = "0.8.1";
+export const PROTOCOL_VERSION = "0.9.0";
 
 /* ------------------------------------------------------------------ *
  * URI
@@ -171,8 +171,12 @@ export interface MethodDescriptor {
   /**
    * 入参 JSON Schema（必须为 object 结构）。
    * 包含 properties、required 等标准 JSON Schema 字段。
+   *
+   * v0.9.0 起必填——不写参数的注册等于没告诉调用方怎么调。
+   * 无参方法显式声明空 object schema：
+   * `{"type":"object","properties":{},"additionalProperties":false}`。
    */
-  parameters?: {
+  parameters: {
     type?: 'object';
     properties?: Record<string, unknown>;
     required?: string[];
