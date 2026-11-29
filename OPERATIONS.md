@@ -40,11 +40,30 @@
 
 - 参数不合法（zod 解析失败）→ **400**
 - 业务失败（方法内部 `throw`，如「这个任务还没有任务单」）→ **400**
-- 成功结果里带**领域 `error` 字段**（如 `execution_get` 返回某次 attempt 的错误信息）→ **200**
+- 成功结果里带**领域 `error` 字段** → **200**
 
-⇒ **`returns` 只描述成功形状是对的**：失败根本不进 200。
-⇒ 但 manifest 里**没有任何地方说明失败形状**——消费方只能靠试错知道。
+代码依据（1acp 现场核实）：`gateway.ts:3473-3474` —— `/invoke` **只在
+`gateway.invoke(...)` 正常返回时**写 HTTP 200；`TicketError` / `ProcessRequestError` /
+`ZodError` 等一切抛错统一落进 `catch` → **HTTP 400** `{ error }`。
+
+**33 个核心方法里，只有两处会在 HTTP 200 的返回值里带 `error` 字段**，
+且都已在 `returns` 里用 `anyOf: [safeError, { type: "string" }]` 覆盖：
+
+| 来源 | 覆盖它的方法（6 + 3 = 9） |
+|---|---|
+| `gateway.ts:1208` 派发失败 catch 返回 `{ ...ledgerView, error: diagnostic }`，及 `ledgerView` 自身的 `SafeErrorSummary` | `execution_get` / `execution_submit` / `execution_continue` / `execution_cancel` / `execution_rewatch` / `execution_unwatch` |
+| `SessionDeliveryReceipt.error` | `session_send` / `session_delivery_get` / `session_delivery_resolve` |
+
+⇒ **其余 24 个方法在业务失败时抛异常走 400，不会返回裸 `{ error }`**，
+所以它们的 `returns` 只声明成功形状是**对的**。
+
+⇒ **manifest 里没有任何地方说明失败形状**——消费方只能靠试错知道。
 建议服务方写进自己服务的 `description` 或 `metadata`（L0 不强收）。
+
+> ⚠️ 我曾据「`ticket_get` 返回 200 + `{error}`」推断出"24 个 `returns` 会误报"，
+> **那个结论不成立**：那次探测**没打印 HTTP 状态码**就下了结论（响应体其实一直是
+> `{"error":"这个任务还没有任务单"}`，状态码是 400；没有任何包装把 400 吞成 200）。
+> 教训：交叉验证时能打一次实机就别靠推理。
 
 | | 做什么 | Owner | 依赖 |
 |---|---|---|---|
